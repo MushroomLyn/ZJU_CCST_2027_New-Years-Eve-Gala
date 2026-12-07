@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>计算机学院新年晚会 · 抽奖大屏</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="screen-loading">
+  <main class="round-one-stage" id="round-one-stage" hidden>
+    <div class="round-one-canvas">
+      <i class="round-one-corner round-one-corner-a"></i>
+      <i class="round-one-corner round-one-corner-b"></i>
+      <div class="round-one-new-year">NEW YEAR</div>
+      <div class="round-one-year" aria-label="2027"><span>2</span><span>0</span><span>2</span><span>7</span></div>
+      <section class="round-one-feed" id="round-one-feed"></section>
+      <section class="round-one-join" id="round-one-join">
+        <p class="round-one-prompt">扫描二维码，<span id="round-designed-action">送上你的</span> <strong id="round-designed-topic">新年祝福</strong></p>
+        <p class="round-one-subtitle">即可参与抽奖</p>
+        <div class="round-one-qr-wrap">
+          <img id="round-one-qr" alt="扫描二维码送上新年祝福">
+          <div class="round-one-qr-status" id="round-one-qr-status" hidden></div>
+        </div>
+      </section>
+      <section class="round-one-winner-panel" id="round-one-winner-panel" hidden>
+        <h1>恭喜以下同学获得<span id="round-designed-prize">三等奖</span> <span>(｡・ω・｡)ﾉ</span></h1>
+        <div class="round-one-winner-list" id="round-one-winner-list"></div>
+      </section>
+      <section class="round-three-winner-panel" id="round-three-winner-panel" hidden>
+        <p class="round-three-congratulations">！！恭喜以下同学获得！！</p>
+        <h1>！一等奖！</h1>
+        <div class="round-three-emoticon">- ̗̀ ໒(〃'▽'〃)७ ̖́-</div>
+        <div class="round-three-winner-name" id="round-three-winner-name"></div>
+      </section>
+    </div>
+  </main>
+
+  <main class="game-screen-stage" id="game-screen-stage" hidden>
+    <div class="game-screen-canvas">
+      <i class="round-one-corner round-one-corner-a"></i>
+      <i class="round-one-corner round-one-corner-b"></i>
+      <div class="round-one-new-year">NEW YEAR</div>
+      <div class="round-one-year" aria-label="2027"><span>2</span><span>0</span><span>2</span><span>7</span></div>
+
+      <section class="game-lobby" id="game-lobby">
+        <div class="game-lobby-copy">
+          <p id="game-round-label">游戏环节·第一轮</p>
+          <h1 id="game-screen-title">趣味问答</h1>
+          <h2>扫描二维码参与游戏</h2>
+        </div>
+        <div class="game-lobby-qr">
+          <img id="game-qr" alt="扫描二维码参与游戏">
+          <div class="round-one-qr-status" id="game-qr-status" hidden></div>
+        </div>
+      </section>
+
+      <section class="game-question-screen" id="game-question-screen" hidden>
+        <header><span id="game-question-progress">第 1/10 题</span></header>
+        <div class="game-song-pill" id="game-screen-song" hidden></div>
+        <h1 id="game-screen-prompt"></h1>
+        <img id="game-screen-image" alt="题目图片" hidden>
+        <div class="game-screen-options" id="game-screen-options"></div>
+        <div class="game-screen-answer" id="game-screen-answer" hidden>
+          <p>正确答案</p>
+          <strong id="game-screen-answer-text"></strong>
+          <img id="game-screen-answer-image" alt="正确的校徽图片" hidden>
+        </div>
+      </section>
+      <div class="game-screen-timer" id="game-screen-timer" hidden>
+        <div class="game-timer-caption"><span id="game-screen-timer-label">答题剩余</span><strong id="game-screen-countdown">30 秒</strong></div>
+        <div class="game-timer-track" role="progressbar" aria-label="剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="game-timer-fill" id="game-screen-timer-fill"></div></div>
+      </div>
+
+      <section class="game-complete-screen" id="game-complete-screen" hidden>
+        <p>游戏环节 · <span id="game-complete-round">第一轮</span></p>
+        <h1>答题结束</h1>
+        <h2>胜利名单即将公布</h2>
+      </section>
+
+      <section class="game-results-screen" id="game-results-screen" hidden>
+        <h1 id="game-results-title">恭喜以下同学获得游戏胜利 b(￣▽￣)d</h1>
+        <div class="game-results-panel" id="game-results-panel"></div>
+      </section>
+    </div>
+  </main>
+
+  <main class="page" id="default-stage" hidden>
+    <div class="shell">
+      <div class="eyebrow">ZJU · CS · NEW YEAR 2027</div>
+      <h1 class="title">新年快乐 <span>抽奖时刻</span></h1>
+      <p class="subtitle">浙江大学计算机科学与技术学院 · 新年晚会</p>
+      <div class="rule"></div>
+      <section class="screen-grid">
+        <div class="panel screen-card">
+          <div class="live-status"><i class="dot" id="status-dot"></i><span id="status-text">正在收集新年祝福</span></div>
+          <h2><strong id="round-prize">三等奖</strong> · <span id="round-title">新年祝福</span></h2>
+          <div class="messages" id="messages"></div>
+        </div>
+        <aside class="panel side-card">
+          <div>
+            <div class="eyebrow">SCAN TO JOIN</div>
+            <div class="qr-wrap"><img id="qr" alt="扫码参与抽奖"></div>
+            <div class="qr-caption" id="qr-caption">扫描二维码，送上你的新年祝福</div>
+          </div>
+          <div class="winner-box">
+            <h3>🎉 获奖名单</h3>
+            <div class="winner-list" id="winners"></div>
+          </div>
+        </aside>
+      </section>
+      <div class="footer" id="screen-footer">最新祝福从下方进入 · 屏幕容量有限时按 FIFO 滚动展示</div>
+    </div>
+  </main>
+  <script src="/common.js"></script>
+  <script>
+    const roundTitle = document.querySelector('#round-title');
+    const roundPrize = document.querySelector('#round-prize');
+    const messages = document.querySelector('#messages');
+    const winners = document.querySelector('#winners');
+    const statusText = document.querySelector('#status-text');
+    const statusDot = document.querySelector('#status-dot');
+    const qr = document.querySelector('#qr');
+    const qrCaption = document.querySelector('#qr-caption');
+    const screenFooter = document.querySelector('#screen-footer');
+    const defaultStage = document.querySelector('#default-stage');
+    const roundOneStage = document.querySelector('#round-one-stage');
+    const gameScreenStage = document.querySelector('#game-screen-stage');
+    const gameLobby = document.querySelector('#game-lobby');
+    const gameQuestionScreen = document.querySelector('#game-question-screen');
+    const gameCompleteScreen = document.querySelector('#game-complete-screen');
+    const gameResultsScreen = document.querySelector('#game-results-screen');
+    const gameQr = document.querySelector('#game-qr');
+    const gameQrStatus = document.querySelector('#game-qr-status');
+    const roundOneFeed = document.querySelector('#round-one-feed');
+    const roundOneJoin = document.querySelector('#round-one-join');
+    const roundOneQr = document.querySelector('#round-one-qr');
+    const roundOneQrStatus = document.querySelector('#round-one-qr-status');
+    const roundOneWinnerPanel = document.querySelector('#round-one-winner-panel');
+    const roundOneWinnerList = document.querySelector('#round-one-winner-list');
+    const roundThreeWinnerPanel = document.querySelector('#round-three-winner-panel');
+    const roundThreeWinnerName = document.querySelector('#round-three-winner-name');
+    const roundDesignedAction = document.querySelector('#round-designed-action');
+    const roundDesignedTopic = document.querySelector('#round-designed-topic');
+    const roundDesignedPrize = document.querySelector('#round-designed-prize');
+    const screenHash = new URLSearchParams(location.hash.slice(1));
+    const suppliedDisplayToken = screenHash.get('display_token') || '';
+    if (suppliedDisplayToken) localStorage.setItem('ny_screen_token', suppliedDisplayToken);
+    const displayToken = suppliedDisplayToken || localStorage.getItem('ny_screen_token') || '';
+    if (suppliedDisplayToken) history.replaceState(null, '', location.pathname + location.search);
+    let qrRefreshInFlight = false;
+    let qrLastRefresh = 0;
+    let qrLastRound = 0;
+    let gameQrLastScope = '';
+    let gameCountdownTimer;
+
+    async function refreshDynamicQr(roundNumber, force = false) {
+      if (!displayToken) {
+        roundOneQr.hidden = true;
+        roundOneQrStatus.hidden = false;
+        roundOneQrStatus.textContent = '请使用现场大屏专用链接';
+        return;
+      }
+      if (qrRefreshInFlight) return;
+      if (!force && qrLastRound === roundNumber && Date.now() - qrLastRefresh < 10000) return;
+      qrRefreshInFlight = true;
+      try {
+        const response = await fetch(`/api/screen/presence?round=${roundNumber}`, {
+          cache: 'no-store',
+          headers: { 'X-Screen-Token': displayToken },
+        });
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error || '现场二维码加载失败');
+        const target = location.origin + value.path;
+        if (roundOneQr.dataset.target !== target) {
+          roundOneQr.dataset.target = target;
+          roundOneQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=8d0000`;
+        }
+        roundOneQr.hidden = false;
+        roundOneQrStatus.hidden = true;
+        qrLastRound = roundNumber;
+        qrLastRefresh = Date.now();
+      } catch (error) {
+        roundOneQr.hidden = true;
+        roundOneQrStatus.hidden = false;
+        roundOneQrStatus.textContent = error.message;
+      } finally {
+        qrRefreshInFlight = false;
+      }
+    }
+
+    async function refreshGameQr(gameNumber, force = false) {
+      const scope = `game${gameNumber}`;
+      if (!displayToken) {
+        gameQr.hidden = true;
+        gameQrStatus.hidden = false;
+        gameQrStatus.textContent = '请使用现场大屏专用链接';
+        return;
+      }
+      if (qrRefreshInFlight) return;
+      if (!force && gameQrLastScope === scope && Date.now() - qrLastRefresh < 10000) return;
+      qrRefreshInFlight = true;
+      try {
+        const response = await fetch(`/api/screen/presence?scope=${scope}`, { cache: 'no-store', headers: { 'X-Screen-Token': displayToken } });
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error || '现场二维码加载失败');
+        const target = location.origin + value.path;
+        if (gameQr.dataset.target !== target) {
+          gameQr.dataset.target = target;
+          gameQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=8d0000`;
+        }
+        gameQr.hidden = false;
+        gameQrStatus.hidden = true;
+        gameQrLastScope = scope;
+        qrLastRefresh = Date.now();
+      } catch (error) {
+        gameQr.hidden = true;
+        gameQrStatus.hidden = false;
+        gameQrStatus.textContent = error.message;
+      } finally { qrRefreshInFlight = false; }
+    }
+
+    function renderGameScreen(value) {
+      const game = value.game;
+      const isQuestion = (game.phase === 'question' || game.phase === 'reveal') && game.question;
+      const isReveal = game.phase === 'reveal';
+      const isFinished = game.phase === 'finished';
+      const isResults = game.phase === 'results';
+      gameScreenStage.classList.toggle('question-mode', Boolean(isQuestion));
+      gameLobby.hidden = isQuestion || isFinished || isResults;
+      gameQuestionScreen.hidden = !isQuestion;
+      document.querySelector('#game-screen-timer').hidden = !isQuestion || isReveal;
+      gameCompleteScreen.hidden = !isFinished;
+      gameResultsScreen.hidden = !isResults;
+      document.querySelector('#game-complete-round').textContent = game.number === 1 ? '第一轮' : '第二轮';
+      document.querySelector('#game-round-label').textContent = `游戏环节·第${game.number === 1 ? '一' : '二'}轮`;
+      document.querySelector('#game-screen-title').textContent = game.title;
+      if (!isResults) refreshGameQr(game.number);
+
+      if (isQuestion) {
+        const question = game.question;
+        document.querySelector('#game-question-progress').textContent = `第 ${game.question_index + 1}/${game.question_count} 题`;
+        renderGamePrompt(document.querySelector('#game-screen-prompt'), question);
+        const song = document.querySelector('#game-screen-song');
+        song.hidden = !question.song;
+        song.textContent = question.song ? `♫ ${question.song}` : '';
+        const image = document.querySelector('#game-screen-image');
+        image.hidden = !question.image;
+        if (question.image) image.src = question.image;
+        const options = document.querySelector('#game-screen-options');
+        options.hidden = isReveal;
+        options.classList.toggle('image-options', Boolean(question.option_images));
+        options.innerHTML = (question.options || []).map((option, index) => {
+          const letter = String.fromCharCode(65 + index);
+          return question.option_images
+            ? `<div class="game-screen-option"><div class="game-screen-logo-frame"><img src="${question.option_images[index]}" alt="校徽图片 ${letter}"></div></div>`
+            : `<div class="game-screen-option"><b>${letter}</b><span>${escapeHtml(option)}</span></div>`;
+        }).join('');
+        const answerPanel = document.querySelector('#game-screen-answer');
+        answerPanel.hidden = !isReveal;
+        answerPanel.classList.toggle('image-answer', Boolean(question.option_images));
+        if (isReveal) {
+          const optionIndex = question.options ? question.answer.charCodeAt(0) - 65 : -1;
+          const answerText = document.querySelector('#game-screen-answer-text');
+          answerText.hidden = Boolean(question.option_images);
+          answerText.textContent = optionIndex >= 0
+            ? `${question.answer} · ${question.options[optionIndex]}` : question.answer;
+          const answerImage = document.querySelector('#game-screen-answer-image');
+          answerImage.hidden = !question.option_images;
+          if (question.option_images) answerImage.src = question.option_images[optionIndex];
+        }
+        clearInterval(gameCountdownTimer);
+        if (!isReveal) {
+          const durationMs = question.duration * 1000;
+          const endAt = game.question_started_at + durationMs;
+          const tick = () => {
+            const remainingMs = Math.max(0, endAt - Date.now());
+            const fraction = Math.min(1, remainingMs / durationMs);
+            document.querySelector('#game-screen-countdown').textContent = `${Math.ceil(remainingMs / 1000)} 秒`;
+            document.querySelector('#game-screen-timer-fill').style.transform = `scaleX(${fraction})`;
+            document.querySelector('#game-screen-timer .game-timer-track').setAttribute('aria-valuenow', String(Math.round(100 * fraction)));
+          };
+          tick(); gameCountdownTimer = setInterval(tick, 250);
+        }
+      } else clearInterval(gameCountdownTimer);
+
+      if (isResults) {
+        document.querySelector('#game-results-title').textContent = game.number === 1
+          ? '恭喜以下同学获得游戏胜利 b(￣▽￣)d'
+          : '恭喜以下同学获得游戏胜利 (๑•̀ㅂ•́)و✧';
+        document.querySelector('#game-results-panel').innerHTML = game.winners.map((item) => `<div><strong>${escapeHtml(item.name)}</strong><span>${Number.isInteger(item.correct_count) ? `${item.correct_count}题 · ` : ''}${escapeHtml(item.time)}</span></div>`).join('') || '<p class="game-no-winner">暂无参与者</p>';
+      }
+    }
+
+    function renderGamePrompt(element, question) {
+      element.classList.toggle('lyric-prompt', Boolean(question.song));
+      if (!question.song) {
+        element.textContent = question.prompt;
+        return;
+      }
+      element.replaceChildren(...question.prompt.trim().split(/\s+/).map((line) => {
+        const span = document.createElement('span');
+        span.className = 'lyric-line';
+        span.textContent = line;
+        return span;
+      }));
+    }
+
+    function renderRoundOneFeed(items) {
+      const nextIds = new Set(items.map((item) => item.id));
+      const leaving = Array.from(roundOneFeed.children)
+        .filter((node) => !nextIds.has(node.dataset.messageId) && !node.classList.contains('is-leaving'))
+        .map((node) => ({ node, top: node.offsetTop, width: node.offsetWidth }));
+      leaving.forEach(({ node, top, width }) => {
+        node.style.position = 'absolute';
+        node.style.top = `${top}px`;
+        node.style.left = '0';
+        node.style.width = `${width}px`;
+        node.classList.add('is-leaving');
+        node.addEventListener('animationend', () => node.remove(), { once: true });
+      });
+
+      items.forEach((item) => {
+        let node = Array.from(roundOneFeed.children).find((child) => child.dataset.messageId === item.id);
+        if (node) return;
+        node = document.createElement('div');
+        node.className = 'round-one-event is-entering';
+        node.dataset.messageId = item.id;
+        node.innerHTML = `<strong>${escapeHtml(item.name)}：</strong><span>${escapeHtml(item.text)}</span>`;
+        node.addEventListener('animationend', () => node.classList.remove('is-entering'), { once: true });
+        roundOneFeed.appendChild(node);
+      });
+    }
+
+    function renderDesignedRound(value) {
+      const roundNumber = value.active_round;
+      const round = value.rounds[String(roundNumber)];
+      const roundMessages = value.messages.filter((item) => item.round === roundNumber).slice(-14);
+      const roundWinners = value.winners.filter((item) => item.round === roundNumber);
+      const winnerMode = !value.collecting && roundWinners.length > 0;
+      const wishRound = roundNumber === 2;
+      const giftRound = roundNumber === 3;
+      const thirdRoundWinnerMode = winnerMode && giftRound;
+
+      roundOneStage.classList.toggle('winner-mode', winnerMode);
+      roundOneStage.classList.toggle('third-round-winner-mode', thirdRoundWinnerMode);
+      roundOneJoin.hidden = winnerMode;
+      roundOneFeed.hidden = winnerMode;
+      roundOneWinnerPanel.hidden = !winnerMode || thirdRoundWinnerMode;
+      roundThreeWinnerPanel.hidden = !thirdRoundWinnerMode;
+      roundDesignedAction.textContent = giftRound ? '查收你的' : (wishRound ? '许下你的' : '送上你的');
+      roundDesignedTopic.textContent = round.title;
+      roundDesignedPrize.textContent = round.prize;
+      roundOneQr.alt = giftRound ? '扫描二维码查收神秘新年道具' : (wishRound ? '扫描二维码许下新年愿望' : '扫描二维码送上新年祝福');
+      refreshDynamicQr(roundNumber);
+      renderRoundOneFeed(roundMessages);
+      roundOneWinnerList.innerHTML = roundWinners.map((item) => `
+        <div class="round-one-winner">
+          <strong>${escapeHtml(item.name)}：</strong>
+          <span>${escapeHtml(item.text)}</span>
+        </div>`).join('');
+      roundThreeWinnerName.textContent = roundWinners.map((item) => item.name).join('、');
+    }
+
+    function render(value) {
+      const gameMode = value.mode === 'game';
+      const designedRound = value.active_round === 1 || value.active_round === 2 || value.active_round === 3;
+      document.body.classList.remove('screen-loading');
+      document.body.classList.toggle('round-one-mode', designedRound || gameMode);
+      gameScreenStage.hidden = !gameMode;
+      roundOneStage.hidden = gameMode || !designedRound;
+      defaultStage.hidden = gameMode || designedRound;
+      if (gameMode) {
+        renderGameScreen(value);
+        return;
+      }
+      if (designedRound) {
+        renderDesignedRound(value);
+        return;
+      }
+      const round = value.rounds[String(value.active_round)];
+      roundTitle.textContent = round.title;
+      roundPrize.textContent = round.prize;
+      const giftRound = value.active_round === 3;
+      statusText.textContent = value.collecting ? (giftRound ? '正在发放计算机学院新年礼物' : `正在收集${round.title}`) : '本轮已暂停，等待抽奖';
+      statusDot.classList.toggle('paused', !value.collecting);
+      qr.src = qrUrl(`${location.origin}/join?round=${value.active_round}`);
+      qrCaption.textContent = giftRound ? '扫描二维码，查收计算机学院送你的新年礼物' : `扫描二维码，送上你的${round.title}`;
+      screenFooter.textContent = giftRound ? `已有 ${value.gift_receipt_count} 位同学查收礼物并参与抽奖` : '最新祝福从下方进入 · 屏幕容量有限时按 FIFO 滚动展示';
+      messages.innerHTML = value.messages.filter((item) => item.round === value.active_round).map((item) => `
+        <article class="message">
+          <div class="message-head"><span class="message-name">${escapeHtml(item.name)}</span></div>
+          <div class="message-text">${escapeHtml(item.text)}</div>
+        </article>`).join('') || `<div class="empty">${giftRound ? '等待第一位同学查收礼物……' : '等待第一条新年祝福……'}</div>`;
+      winners.innerHTML = value.winners.map((item) => `
+        <div class="winner"><span><span class="winner-name">${escapeHtml(item.name)}</span> · ${escapeHtml(item.student_id)}</span><span class="prize">${escapeHtml(item.prize)}</span></div>`).join('') || '<div class="empty">好运正在路上</div>';
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+    }
+
+    subscribe(render);
+    fetchState().then(startEvents);
+    setInterval(() => {
+      if (!state.value) return;
+      if (state.value.mode === 'game') refreshGameQr(state.value.active_game, true);
+      else if (state.value.collecting) refreshDynamicQr(state.value.active_round, true);
+    }, 15000);
+  </script>
+</body>
+</html>

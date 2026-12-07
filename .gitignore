@@ -1,0 +1,27 @@
+# Runtime data contains participant names, student IDs, answers, and draw results.
+/data/
+
+# Local and production credentials.
+.env
+.env.*
+*.env
+*.pem
+*.key
+
+# Python and editor files.
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.DS_Store
+.idea/
+.vscode/
+
+# Generated load-test output and local backups.
+/loadtest/*.json
+/loadtest/*-report.md
+/loadtest/report-*.md
+*.log
+*.tar.gz
+*.bak
+*.bak-*

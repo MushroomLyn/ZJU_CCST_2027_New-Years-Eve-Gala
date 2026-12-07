@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新年晚会 · 后台控制台</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="page">
+    <div class="shell">
+      <div class="eyebrow">CONTROL ROOM · NEW YEAR 2027</div>
+      <h1 class="title">抽奖 <span>后台控制台</span></h1>
+      <p class="subtitle">先输入后台口令，再控制大屏轮次、暂停收集与现场抽奖。</p>
+      <div class="rule"></div>
+      <div class="admin-grid">
+        <section class="panel admin-panel">
+          <h2>现场控制</h2>
+          <div class="status-line">当前轮次：<strong id="current-round">-</strong> · 状态：<strong id="current-status">-</strong> · 名单人数：<strong id="roster-count">-</strong> · 礼物池：<strong id="gift-pool-count">-</strong></div>
+          <div class="controls" id="round-controls"></div>
+          <div class="rule"></div>
+          <div class="controls">
+            <button class="control" id="pause">暂停收集</button>
+            <button class="control" id="resume">继续收集</button>
+            <button class="control" id="draw">暂停并抽取一名</button>
+            <button class="control danger" id="reset">重置现场状态</button>
+          </div>
+          <div class="message-box" id="feedback"></div>
+          <div class="winner-box"><h3>获奖名单</h3><div class="winner-list" id="winner-list"></div></div>
+          <div class="rule"></div>
+          <h2>游戏环节控制</h2>
+          <div class="controls">
+            <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
+            <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
+          </div>
+          <div class="status-line" id="game-status">游戏尚未开始</div>
+          <div class="controls">
+            <button class="control" id="game-start">开始第 1 题</button>
+            <button class="control" id="game-next">下一题</button>
+            <button class="control" id="game-results">公布胜利名单</button>
+            <button class="control" id="game-idle">游戏待机</button>
+          </div>
+        </section>
+        <aside class="panel admin-panel">
+          <h2>观众扫码入口</h2>
+          <div class="qr-wrap"><img id="qr" alt="观众扫码入口"></div>
+          <p class="qr-caption">当前轮次：<span id="qr-round">新年祝福</span></p>
+          <p><a id="join-link" style="color: var(--gold-bright); word-break: break-all"></a></p>
+          <div class="rule"></div>
+          <h2>名单导入</h2>
+          <p>每行一条，格式为：<code>姓名,学号</code></p>
+          <div class="admin-form"><textarea id="roster-input" placeholder="张三,2027000001&#10;李四,2027000002"></textarea><button class="primary" id="save-roster">保存学院名单</button></div>
+          <div class="rule"></div>
+          <h2>第三轮礼物池</h2>
+          <p>每行一件，格式为：<code>礼物名称|礼物介绍</code></p>
+          <div class="admin-form"><textarea id="gift-input" placeholder="好运糖葫芦|礼物介绍"></textarea><button class="primary" id="save-gifts">保存礼物池</button></div>
+        </aside>
+      </div>
+      <div class="footer">原型版后台 · 正式晚会前请替换示例名单并修改后台口令</div>
+    </div>
+  </main>
+  <script src="/common.js"></script>
+  <script>
+    const token = localStorage.getItem('ny_admin_token') || prompt('请输入后台口令');
+    if (token) localStorage.setItem('ny_admin_token', token);
+    const headers = { 'X-Admin-Token': token || '' };
+    const feedback = document.querySelector('#feedback');
+    let latest;
+    let adminQrInFlight = false;
+
+    async function refreshAdminQr(scope) {
+      if (adminQrInFlight) return;
+      adminQrInFlight = true;
+      try {
+        const url = typeof scope === 'string' && scope.startsWith('game')
+          ? `/api/screen/presence?scope=${scope}`
+          : `/api/screen/presence?round=${scope}`;
+        const response = await api(url, { headers });
+        const link = location.origin + response.path;
+        document.querySelector('#join-link').textContent = link;
+        document.querySelector('#join-link').href = link;
+        document.querySelector('#qr').src = qrUrl(link);
+      } catch (error) {
+        feedback.textContent = error.message;
+      } finally {
+        adminQrInFlight = false;
+      }
+    }
+
+    function render(value) {
+      latest = value;
+      const round = value.rounds[String(value.active_round)];
+      const gameMode = value.mode === 'game';
+      document.querySelector('#current-round').textContent = gameMode ? `游戏 ${value.active_game} · ${value.game.title}` : `${value.active_round} · ${round.prize} · ${round.title}`;
+      document.querySelector('#current-status').textContent = gameMode ? value.game.phase : (value.collecting ? (value.active_round === 3 ? '礼物发放中' : '收集中') : '已暂停');
+      document.querySelector('#roster-count').textContent = value.roster_count;
+      document.querySelector('#gift-pool-count').textContent = value.gift_pool_count;
+      document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
+      refreshAdminQr(gameMode ? `game${value.active_game}` : value.active_round);
+      document.querySelector('#round-controls').innerHTML = [1, 2, 3].map((number) => `<button class="control ${number === value.active_round ? 'active' : ''}" data-round="${number}">切到第 ${number} 轮</button>`).join('');
+      document.querySelector('#winner-list').innerHTML = value.winners.map((item) => `<div class="winner"><span>${item.name} · ${item.student_id}</span><span class="prize">${item.prize}</span></div>`).join('') || '<div class="empty">还没有获奖者</div>';
+      document.querySelector('#game-status').innerHTML = `当前：游戏第 ${value.active_game} 轮 · ${value.game.title} · 阶段 ${value.game.phase} · 已加入 <strong>${value.game.participant_count}</strong> 人 · 当前题已提交 <strong>${value.game.submitted_count}</strong> 人 · 进度 ${Math.max(0, value.game.question_index + 1)} / ${value.game.question_count}`;
+      document.querySelectorAll('[data-round]').forEach((button) => button.onclick = () => action('/api/admin/round', { round: Number(button.dataset.round), action: 'start' }));
+    }
+
+    async function action(path, body) {
+      try {
+        const response = await api(path, { method: 'POST', headers, body: JSON.stringify(body) });
+        feedback.textContent = response.winner ? `恭喜 ${response.winner.name} 获得${response.winner.prize}！` : '操作成功';
+        if (response.state) render(response.state);
+      } catch (error) { feedback.textContent = error.message; }
+    }
+
+    document.querySelector('#pause').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'pause' });
+    document.querySelector('#resume').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'resume' });
+    document.querySelector('#draw').onclick = () => action('/api/admin/draw', {});
+    document.querySelectorAll('[data-game-lobby]').forEach((button) => button.onclick = () => {
+      if (confirm(`确认开启游戏第 ${button.dataset.gameLobby} 轮扫码页？该轮此前的参与和答题记录会清空。`)) {
+        action('/api/admin/game', { game: Number(button.dataset.gameLobby), action: 'lobby' });
+      }
+    });
+    document.querySelector('#game-start').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'start' });
+    document.querySelector('#game-next').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'next' });
+    document.querySelector('#game-results').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'results' });
+    document.querySelector('#game-idle').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'idle' });
+    document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单和弹幕都会清空。')) action('/api/admin/reset', {}); };
+    document.querySelector('#save-roster').onclick = async () => {
+      const roster = document.querySelector('#roster-input').value.split('\n').map((line) => line.split(',')).filter((parts) => parts.length >= 2).map(([name, student_id]) => ({ name: name.trim(), student_id: student_id.trim() }));
+      await action('/api/admin/roster', { roster });
+    };
+    document.querySelector('#save-gifts').onclick = async () => {
+      const gifts = document.querySelector('#gift-input').value.split('\n').map((line) => {
+        const separator = line.indexOf('|');
+        return separator < 0 ? null : { name: line.slice(0, separator).trim(), description: line.slice(separator + 1).trim() };
+      }).filter(Boolean);
+      await action('/api/admin/gifts', { gifts });
+    };
+
+    async function loadGifts() {
+      try {
+        const response = await api('/api/admin/gifts', { headers });
+        document.querySelector('#gift-input').value = response.gifts.map((gift) => `${gift.name}|${gift.description}`).join('\n');
+      } catch (error) { feedback.textContent = error.message; }
+    }
+
+    subscribe(render);
+    fetchState().then((value) => { render(value); loadGifts(); startEvents(); });
+    setInterval(() => { if (latest) refreshAdminQr(latest.mode === 'game' ? `game${latest.active_game}` : latest.active_round); }, 15000);
+  </script>
+</body>
+</html>

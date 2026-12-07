@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>新年晚会 · 游戏答题</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="game-phone-body">
+  <main class="game-phone-shell">
+    <header class="game-phone-header">
+      <p id="round-label">游戏环节 · 第一轮</p>
+      <h1 id="game-title">趣味问答</h1>
+    </header>
+
+    <section class="game-phone-card" id="identity-card">
+      <h2>加入现场游戏</h2>
+      <p>现场验证成功后填写姓名和学号。每题只能提交一次。前 30 名按答对题数优先、同分用时较短优先排名；漏答按该题完整时长计时。</p>
+      <form id="identity-form">
+        <div class="field"><label for="name">姓名</label><input id="name" required maxlength="24" autocomplete="name" placeholder="请输入姓名"></div>
+        <div class="field"><label for="student-id">学号</label><input id="student-id" required maxlength="32" placeholder="请输入学号"></div>
+        <button class="primary" id="join-button" type="submit" disabled>正在验证现场二维码……</button>
+      </form>
+    </section>
+
+    <section class="game-phone-card game-wait-card" id="wait-card" hidden>
+      <div class="game-wait-icon">✓</div>
+      <h2 id="wait-title">加入成功</h2>
+      <p id="wait-text">请抬头看大屏，等待主持人开始第一题。</p>
+    </section>
+
+    <section class="game-phone-card" id="question-card" hidden>
+      <div class="game-question-meta"><span id="question-number">第 1 / 10 题</span></div>
+      <div id="song-name" class="game-song-name" hidden></div>
+      <h2 id="question-prompt"></h2>
+      <img id="question-image" class="game-question-image" alt="题目图片" hidden>
+      <form id="answer-form">
+        <div id="answer-options" class="game-answer-options"></div>
+        <div class="field" id="answer-text-field" hidden>
+          <label for="answer-text">你的答案</label>
+          <input id="answer-text" autocomplete="off" placeholder="请输入答案">
+          <small id="answer-hint"></small>
+        </div>
+        <button class="primary" id="answer-button" type="submit">提交答案</button>
+      </form>
+      <div class="game-phone-answer" id="phone-answer-reveal" hidden>
+        <p>正确答案</p>
+        <strong id="phone-answer-text"></strong>
+        <img id="phone-answer-image" alt="正确的校徽图片" hidden>
+      </div>
+    </section>
+    <div class="game-phone-timer" id="phone-timer" hidden>
+      <div class="game-timer-caption"><span id="phone-timer-label">答题剩余</span><strong id="countdown">30 秒</strong></div>
+      <div class="game-timer-track" role="progressbar" aria-label="剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="game-timer-fill" id="phone-timer-fill"></div></div>
+    </div>
+
+    <section class="game-phone-card game-wait-card" id="result-card" hidden>
+      <div class="game-wait-icon">★</div>
+      <h2>游戏结束</h2>
+      <p id="personal-result">胜利名单已在大屏公布，快抬头看看吧！</p>
+    </section>
+    <div class="message-box game-phone-message" id="message-box"></div>
+  </main>
+
+  <script src="/common.js"></script>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const requestedGame = Number(query.get('game')) || 1;
+    const presenceToken = fragment.get('presence') || '';
+    let checkinToken = '';
+    let playerToken = sessionStorage.getItem(`ny_game_${requestedGame}_player`) || '';
+    let studentId = sessionStorage.getItem(`ny_game_${requestedGame}_student`) || '';
+    let joined = Boolean(playerToken && studentId);
+    let joinedRun = sessionStorage.getItem(`ny_game_${requestedGame}_run`) || '';
+    let currentQuestionIndex = -1;
+    let renderedQuestionKey = '';
+    let answeredQuestionIndex = Number(sessionStorage.getItem(`ny_game_${requestedGame}_answered`) || -1);
+    let countdownTimer;
+
+    const identityCard = document.querySelector('#identity-card');
+    const waitCard = document.querySelector('#wait-card');
+    const questionCard = document.querySelector('#question-card');
+    const resultCard = document.querySelector('#result-card');
+    const joinButton = document.querySelector('#join-button');
+    const answerButton = document.querySelector('#answer-button');
+    const messageBox = document.querySelector('#message-box');
+
+    document.querySelector('#name').value = localStorage.getItem('ny_player_name') || '';
+    document.querySelector('#student-id').value = localStorage.getItem('ny_player_student') || '';
+
+    async function establishCheckin() {
+      if (!presenceToken) {
+        joinButton.textContent = '请重新扫描现场大屏二维码';
+        messageBox.textContent = '该入口没有现场凭证，请扫描活动现场大屏上的动态二维码。';
+        return;
+      }
+      try {
+        const response = await api('/api/presence/checkin', {
+          method: 'POST',
+          body: JSON.stringify({ scope: `game${requestedGame}`, presence_token: presenceToken }),
+        });
+        checkinToken = response.checkin_token;
+        joinButton.disabled = false;
+        joinButton.textContent = '加入游戏';
+        messageBox.textContent = '现场验证成功，请填写信息加入游戏。';
+      } catch (error) {
+        joinButton.textContent = '二维码已过期，请重新扫描';
+        messageBox.textContent = error.message;
+      }
+    }
+
+    document.querySelector('#identity-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      joinButton.disabled = true;
+      messageBox.textContent = '正在加入游戏……';
+      const name = document.querySelector('#name').value.trim();
+      studentId = document.querySelector('#student-id').value.trim();
+      try {
+        const response = await api('/api/game/join', { method: 'POST', body: JSON.stringify({
+          game: requestedGame, name, student_id: studentId, checkin_token: checkinToken,
+        }) });
+        playerToken = response.player_token;
+        joined = true;
+        localStorage.setItem('ny_player_name', name);
+        localStorage.setItem('ny_player_student', studentId);
+        sessionStorage.setItem(`ny_game_${requestedGame}_player`, playerToken);
+        sessionStorage.setItem(`ny_game_${requestedGame}_student`, studentId);
+        joinedRun = response.game.run_id;
+        sessionStorage.setItem(`ny_game_${requestedGame}_run`, joinedRun);
+        messageBox.textContent = '加入成功！';
+        renderGame(response.game);
+      } catch (error) {
+        joinButton.disabled = false;
+        messageBox.textContent = error.message;
+      }
+    });
+
+    document.querySelector('#answer-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const selected = document.querySelector('input[name="answer-option"]:checked');
+      const answer = selected ? selected.value : document.querySelector('#answer-text').value.trim();
+      if (!answer) {
+        messageBox.textContent = '请先填写或选择答案。';
+        return;
+      }
+      answerButton.disabled = true;
+      messageBox.textContent = '正在提交……';
+      try {
+        await api('/api/game/answer', { method: 'POST', body: JSON.stringify({
+          game: requestedGame, student_id: studentId, player_token: playerToken,
+          question_index: currentQuestionIndex, answer,
+        }) });
+        answeredQuestionIndex = currentQuestionIndex;
+        sessionStorage.setItem(`ny_game_${requestedGame}_answered`, String(answeredQuestionIndex));
+        messageBox.textContent = '提交成功，请等待下一题。';
+        showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
+      } catch (error) {
+        answerButton.disabled = false;
+        messageBox.textContent = error.message;
+      }
+    });
+
+    function showWaiting(title, text) {
+      document.body.classList.remove('game-question-mode');
+      document.querySelector('#phone-timer').hidden = true;
+      identityCard.hidden = true;
+      questionCard.hidden = true;
+      resultCard.hidden = true;
+      waitCard.hidden = false;
+      document.querySelector('#wait-title').textContent = title;
+      document.querySelector('#wait-text').textContent = text;
+    }
+
+    function renderGamePrompt(element, question) {
+      element.classList.toggle('lyric-prompt', Boolean(question.song));
+      if (!question.song) {
+        element.textContent = question.prompt;
+        return;
+      }
+      element.replaceChildren(...question.prompt.trim().split(/\s+/).map((line) => {
+        const span = document.createElement('span');
+        span.className = 'lyric-line';
+        span.textContent = line;
+        return span;
+      }));
+    }
+
+    function renderQuestion(game) {
+      const question = game.question;
+      currentQuestionIndex = game.question_index;
+      if (answeredQuestionIndex === currentQuestionIndex) {
+        showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
+        return;
+      }
+      identityCard.hidden = true;
+      waitCard.hidden = true;
+      resultCard.hidden = true;
+      questionCard.hidden = false;
+      document.querySelector('#phone-timer').hidden = false;
+      document.querySelector('#phone-timer-label').textContent = '答题剩余';
+      document.querySelector('#answer-form').hidden = false;
+      document.querySelector('#phone-answer-reveal').hidden = true;
+      const questionKey = `${game.run_id}:${game.question_index}:${game.question_started_at}`;
+      if (renderedQuestionKey === questionKey) return;
+      renderedQuestionKey = questionKey;
+      answerButton.disabled = false;
+      document.querySelector('#question-number').textContent = `第 ${currentQuestionIndex + 1} / ${game.question_count} 题`;
+      renderGamePrompt(document.querySelector('#question-prompt'), question);
+      const songName = document.querySelector('#song-name');
+      songName.hidden = !question.song;
+      songName.textContent = question.song || '';
+      const image = document.querySelector('#question-image');
+      image.hidden = !question.image;
+      if (question.image) image.src = question.image;
+      const options = document.querySelector('#answer-options');
+      const textField = document.querySelector('#answer-text-field');
+      const textInput = document.querySelector('#answer-text');
+      options.innerHTML = '';
+      options.classList.toggle('image-options', Boolean(question.option_images));
+      if (question.options) {
+        textField.hidden = true;
+        options.hidden = false;
+        question.options.forEach((option, index) => {
+          const letter = String.fromCharCode(65 + index);
+          const content = question.option_images
+            ? `<img src="${question.option_images[index]}" alt="校徽图片 ${letter}">`
+            : `<b>${letter}</b><em>${escapeHtml(option)}</em>`;
+          options.insertAdjacentHTML('beforeend', `<label class="game-answer-option"><input type="radio" name="answer-option" value="${letter}" aria-label="选项 ${letter}"><span>${content}</span></label>`);
+        });
+      } else {
+        options.hidden = true;
+        textField.hidden = false;
+        textInput.value = '';
+        textInput.maxLength = question.max_length || 30;
+        document.querySelector('#answer-hint').textContent = question.max_length ? `最多 ${question.max_length} 个字，不需要输入标点或空格` : '';
+      }
+      clearInterval(countdownTimer);
+      const endAt = game.question_started_at + question.duration * 1000;
+      const updateCountdown = () => {
+        const remainingMs = updatePhoneTimer(endAt, question.duration * 1000);
+        if (!remainingMs) {
+          answerButton.disabled = true;
+          messageBox.textContent = '本题答题时间已结束，请等待下一题。';
+          clearInterval(countdownTimer);
+        }
+      };
+      updateCountdown();
+      countdownTimer = setInterval(updateCountdown, 250);
+    }
+
+    function renderReveal(game) {
+      const question = game.question;
+      currentQuestionIndex = game.question_index;
+      identityCard.hidden = true;
+      waitCard.hidden = true;
+      resultCard.hidden = true;
+      questionCard.hidden = false;
+      document.querySelector('#phone-timer').hidden = true;
+      document.querySelector('#question-number').textContent = `第 ${currentQuestionIndex + 1} / ${game.question_count} 题 · 正确答案`;
+      renderGamePrompt(document.querySelector('#question-prompt'), question);
+      const songName = document.querySelector('#song-name');
+      songName.hidden = !question.song;
+      songName.textContent = question.song || '';
+      const image = document.querySelector('#question-image');
+      image.hidden = !question.image;
+      if (question.image) image.src = question.image;
+      document.querySelector('#answer-form').hidden = true;
+      document.querySelector('#phone-answer-reveal').hidden = false;
+      const optionIndex = question.options ? question.answer.charCodeAt(0) - 65 : -1;
+      const answerText = document.querySelector('#phone-answer-text');
+      answerText.hidden = Boolean(question.option_images);
+      answerText.textContent = optionIndex >= 0
+        ? `${question.answer} · ${question.options[optionIndex]}` : question.answer;
+      const answerImage = document.querySelector('#phone-answer-image');
+      answerImage.hidden = !question.option_images;
+      if (question.option_images) answerImage.src = question.option_images[optionIndex];
+      messageBox.textContent = '';
+      clearInterval(countdownTimer);
+    }
+
+    function updatePhoneTimer(endAt, durationMs) {
+      const remainingMs = Math.max(0, endAt - Date.now());
+      const fraction = Math.min(1, remainingMs / durationMs);
+      document.querySelector('#countdown').textContent = `${Math.ceil(remainingMs / 1000)} 秒`;
+      document.querySelector('#phone-timer-fill').style.transform = `scaleX(${fraction})`;
+      document.querySelector('#phone-timer .game-timer-track').setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+      return remainingMs;
+    }
+
+    function renderGame(game) {
+      document.querySelector('#round-label').textContent = `游戏环节 · 第${game.number === 1 ? '一' : '二'}轮`;
+      document.querySelector('#game-title').textContent = game.title;
+      if (joined && joinedRun && joinedRun !== game.run_id) {
+        joined = false;
+        renderedQuestionKey = '';
+        answeredQuestionIndex = -1;
+        playerToken = '';
+        studentId = '';
+        sessionStorage.removeItem(`ny_game_${requestedGame}_player`);
+        sessionStorage.removeItem(`ny_game_${requestedGame}_student`);
+        sessionStorage.removeItem(`ny_game_${requestedGame}_answered`);
+        identityCard.hidden = false;
+        document.querySelector('#phone-timer').hidden = true;
+        waitCard.hidden = true;
+        questionCard.hidden = true;
+        resultCard.hidden = true;
+        establishCheckin();
+      }
+      const showQuestionSurface = joined && ((game.phase === 'question' && game.question && answeredQuestionIndex !== game.question_index) || (game.phase === 'reveal' && game.question));
+      document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
+      if (!joined) return;
+      if (game.phase !== 'question' && game.phase !== 'reveal') clearInterval(countdownTimer);
+      if (game.phase === 'question' && game.question) renderQuestion(game);
+      else if (game.phase === 'reveal' && game.question) renderReveal(game);
+      else if (game.phase === 'results') {
+        identityCard.hidden = true; waitCard.hidden = true; questionCard.hidden = true; resultCard.hidden = false; document.querySelector('#phone-timer').hidden = true;
+        const winner = game.winners.some((item) => item.student_id === studentId);
+        document.querySelector('#personal-result').textContent = winner ? '恭喜你获得本轮游戏胜利！请根据现场指引领奖。' : '胜利名单已在大屏公布，快抬头看看吧！';
+      } else if (game.phase === 'finished') showWaiting('答题结束', '全部题目已完成，请等待现场公布胜利名单。');
+      else showWaiting('加入成功', game.phase === 'lobby' ? '请抬头看大屏，等待主持人开始第一题。' : '本轮游戏尚未开始，请等待现场指引。');
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+    }
+
+    subscribe((value) => {
+      if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
+    });
+    fetchState().then((value) => {
+      if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
+      if (!joined) establishCheckin();
+      startEvents();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,1047 @@
+#!/usr/bin/env python3
+import json
+import hashlib
+import hmac
+import os
+import random
+import threading
+import time
+import traceback
+import uuid
+from collections import deque
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+
+ROOT = Path(__file__).resolve().parent
+STATIC_DIR = ROOT / "static"
+DATA_DIR = ROOT / "data"
+ROSTER_FILE = DATA_DIR / "roster.json"
+STATE_FILE = DATA_DIR / "state.json"
+GAME_JOURNAL_FILE = DATA_DIR / "game-events.jsonl"
+GIFTS_FILE = DATA_DIR / "gifts.json"
+PORT = int(os.environ.get("PORT", "80"))
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "change-me")
+SCREEN_TOKEN = os.environ.get("SCREEN_TOKEN", "")
+PRESENCE_SECRET = os.environ.get("PRESENCE_SECRET", ADMIN_TOKEN)
+MAX_VISIBLE_MESSAGES = 14
+PRESENCE_BUCKET_SECONDS = 30
+CHECKIN_TTL_SECONDS = 600
+GAME_ANSWER_REVEAL_SECONDS = 10
+
+
+def read_json(path, fallback):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return fallback
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
+
+
+default_roster = [
+    {"name": "宇宙番茄", "student_id": "2027000001"},
+    {"name": "示例同学", "student_id": "2027000002"},
+]
+roster = read_json(ROSTER_FILE, default_roster)
+
+default_gifts = [
+    {
+        "name": "好运糖葫芦",
+        "description": "一串看起来平平无奇的糖葫芦，但是说不定会有什么特殊效果...",
+    },
+    {
+        "name": "心想事成便利贴",
+        "description": "看似普通的便利贴，把愿望写在上面，说不定能成真呢？",
+    },
+    {
+        "name": "一个拥有无限token的chatGPT账号",
+        "description": "天呐！妈妈再也不用担心我的ddl了！",
+    },
+    {
+        "name": "开心果酱",
+        "description": "“开心果 酱”，还是“开心 果酱”？无论是哪个都很好吧！",
+    },
+    {
+        "name": "超能力小羊棉花糖",
+        "description": "吃了以后可以随机获取一种超能力！",
+    },
+]
+gifts = read_json(GIFTS_FILE, default_gifts)
+
+
+GAME_QUESTIONS = {
+    "1": [
+        {"prompt": "图片里的这栋楼的名称是什么？", "image": "/assets/game-building-east.jpeg", "options": ["曹光彪主楼", "曹光彪西楼", "曹光彪东楼", "邵逸夫工商楼"], "answer": "C", "duration": 30},
+        {"prompt": "图片里的这栋建筑叫什么？", "image": "/assets/game-crescent-building.jpeg", "options": ["曹光彪楼", "蟹老板", "小剧场", "月牙楼"], "answer": "D", "duration": 30},
+        {"prompt": "看 emoji 猜成语：🛁🎈🐑🐑", "answer": "喜气洋洋", "max_length": 4, "duration": 30},
+        {"prompt": "看 emoji 猜成语：♨️♨️🌞⬆️", "answer": "蒸蒸日上", "max_length": 4, "duration": 30},
+        {"prompt": "玉泉校区一共有几家麦斯威餐厅？", "options": ["0 家", "1 家", "2 家", "3 家"], "answer": "D", "duration": 30},
+        {"prompt": "下列四张图片中，哪个是真正的浙江大学校徽？", "options": ["A", "B", "C", "D"], "option_images": ["/assets/game-logo-a.png", "/assets/game-logo-b.png", "/assets/game-logo-c.png", "/assets/game-logo-d.png"], "answer": "A", "duration": 30},
+        {"prompt": "以下哪个电话号码是全国反诈热线？", "options": ["95588", "96110", "95233", "97460"], "answer": "B", "duration": 30},
+        {"prompt": "玉泉怡膳堂夜宵的供应时间是？", "options": ["21:00～22:00", "20:00～22:00", "19:30～22:00", "19:30～21:30"], "answer": "C", "duration": 30},
+        {"prompt": "校园卡的默认密码是？", "options": ["手机号后 6 位", "身份证号后 6 位", "身份证号后 4 位", "随机初始化 6 位"], "answer": "B", "duration": 30},
+        {"prompt": "图片中的建筑叫什么？", "image": "/assets/game-starlight.jpeg", "options": ["熠熠生辉灯", "求是塔", "求是灯", "灿若星辰灯"], "answer": "D", "duration": 30},
+    ],
+    "2": [
+        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "answer": "无曰已是无曰遂真", "max_length": 8, "duration": 30},
+        {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "answer": "给我再去相信的勇气", "max_length": 9, "duration": 30},
+        {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "answer": "你勤劳生活美你健康春常在", "max_length": 12, "duration": 30},
+        {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "answer": "礼多人不怪", "max_length": 5, "duration": 30},
+        {"prompt": "朋友一生一起走 那些日子不再有", "song": "周华健《朋友》", "answer": "一句话一辈子", "max_length": 6, "duration": 30},
+        {"prompt": "我终于看到 所有梦想都开花", "song": "张韶涵《隐形的翅膀》", "answer": "追逐的年轻", "max_length": 5, "duration": 30},
+        {"prompt": "这舞台的中央 有我才闪亮 有我才能发着光 跟着我左手右手一个慢动作", "song": "TFBOYS《青春修炼手册》", "answer": "右手左手慢动作重播", "max_length": 9, "duration": 30},
+        {"prompt": "我的心一直温习说服自己 最怕你忽然说要放弃 爱真的需要勇气", "song": "梁静茹《勇气》", "answer": "来面对流言蜚语", "max_length": 7, "duration": 30},
+        {"prompt": "最初的梦想 紧握在手上 最想要去的地方 怎么能在半路就返航 最初的梦想", "song": "范玮琪《最初的梦想》", "answer": "绝对会到达", "max_length": 5, "duration": 30},
+        {"prompt": "随风奔跑自由是方向 追逐雷和闪电的力量 把浩瀚的海洋装进我胸膛", "song": "羽泉、黄征《奔跑》", "answer": "即使再小的帆也能远航", "max_length": 10, "duration": 30},
+    ],
+}
+
+
+def initial_game(number):
+    return {
+        "number": number,
+        "run_id": uuid.uuid4().hex,
+        "title": "趣味问答" if number == 1 else "歌词接龙",
+        "phase": "idle",
+        "question_index": -1,
+        "question_started_at": 0,
+        "reveal_started_at": 0,
+        "participants": {},
+        "answers": {},
+        "submitted_count": 0,
+        "winners": [],
+    }
+
+
+def initial_state():
+    return {
+        "mode": "lottery",
+        "active_round": 1,
+        "active_game": 1,
+        "collecting": True,
+        "rounds": {
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": 3, "drawn": 0},
+            "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
+            "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
+        },
+        "messages": [],
+        "gift_receipts": [],
+        "winners": [],
+        "games": {"1": initial_game(1), "2": initial_game(2)},
+        "_game_journal_seq": 0,
+        "last_event": "欢迎来到新年晚会抽奖系统",
+    }
+
+
+state = read_json(STATE_FILE, initial_state())
+state.setdefault("mode", "lottery")
+state.setdefault("active_game", 1)
+state.setdefault("games", {"1": initial_game(1), "2": initial_game(2)})
+for game_number in (1, 2):
+    state["games"].setdefault(str(game_number), initial_game(game_number))
+state.setdefault("gift_receipts", [])
+state.setdefault("_game_journal_seq", 0)
+state["rounds"]["3"].update({"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1})
+state_lock = threading.RLock()
+journal_failed = False
+listeners = set()
+listeners_lock = threading.Lock()
+emit_condition = threading.Condition()
+emit_deadline = None
+roster_lookup = {(item.get("name"), item.get("student_id")) for item in roster}
+
+
+def replay_game_journal():
+    checkpoint = int(state["_game_journal_seq"])
+    latest = checkpoint
+    if GAME_JOURNAL_FILE.exists():
+        with GAME_JOURNAL_FILE.open("rb+") as journal:
+            valid_end = 0
+            while line := journal.readline():
+                if not line.endswith(b"\n"):
+                    journal.truncate(valid_end)
+                    break
+                valid_end = journal.tell()
+                event = json.loads(line)
+                sequence = int(event["seq"])
+                if sequence <= latest:
+                    continue
+                latest = sequence
+                game = state["games"].get(str(event["game"]))
+                if not game or game["run_id"] != event["run_id"]:
+                    continue
+                student_id = event["student_id"]
+                if event["kind"] == "join":
+                    game["participants"][student_id] = event["participant"]
+                    game["answers"].setdefault(student_id, {})
+                elif event["kind"] == "answer":
+                    game["answers"].setdefault(student_id, {})[str(event["question_index"])] = event["record"]
+                else:
+                    raise ValueError(f"Unknown game journal event: {event['kind']}")
+    state["_game_journal_seq"] = latest
+    for game in state["games"].values():
+        current_key = str(game.get("question_index", -1))
+        game["submitted_count"] = sum(current_key in answers for answers in game["answers"].values())
+
+
+replay_game_journal()
+
+
+def append_game_event(kind, number, game, student_id, **details):
+    global journal_failed
+
+    if journal_failed:
+        raise OSError("Game journal is unavailable until restart")
+    sequence = int(state["_game_journal_seq"]) + 1
+    event = {"seq": sequence, "kind": kind, "game": number, "run_id": game["run_id"], "student_id": student_id, **details}
+    data = (json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(GAME_JOURNAL_FILE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            if os.write(descriptor, data) != len(data):
+                raise OSError("Short game journal write")
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        journal_failed = True
+        raise
+    state["_game_journal_seq"] = sequence
+
+
+class EventClient:
+    def __init__(self, stream):
+        self.stream = stream
+        self.lock = threading.Lock()
+
+    def send(self, payload):
+        with self.lock:
+            self.stream.write(payload)
+            self.stream.flush()
+
+
+def public_state():
+    with state_lock:
+        result = json.loads(json.dumps({
+            key: value for key, value in state.items()
+            if key not in ("games", "gift_receipts", "_game_journal_seq")
+        }, ensure_ascii=False))
+        result["gift_receipt_count"] = len(state["gift_receipts"])
+        result["gift_pool_count"] = len(gifts)
+        result["roster_count"] = len(roster)
+        game_number = str(result.get("active_game", 1))
+        game = state["games"][game_number]
+        public_game = {
+            "number": game["number"],
+            "run_id": game.get("run_id", ""),
+            "title": game["title"],
+            "phase": game["phase"],
+            "question_index": game["question_index"],
+            "question_started_at": game["question_started_at"],
+            "reveal_started_at": game.get("reveal_started_at", 0),
+            "reveal_duration": GAME_ANSWER_REVEAL_SECONDS,
+            "question_count": len(GAME_QUESTIONS[game_number]),
+            "participant_count": len(game["participants"]),
+            "submitted_count": game["submitted_count"],
+            "winners": json.loads(json.dumps(game["winners"], ensure_ascii=False)),
+        }
+        if game["phase"] in ("question", "reveal") and 0 <= game["question_index"] < len(GAME_QUESTIONS[game_number]):
+            question = GAME_QUESTIONS[game_number][game["question_index"]]
+            public_game["question"] = {
+                key: value for key, value in question.items()
+                if key != "answer" or game["phase"] == "reveal"
+            }
+        result["game"] = public_game
+        return result
+
+
+def persist():
+    with state_lock:
+        write_json(STATE_FILE, state)
+
+
+def broadcast_state():
+    with listeners_lock:
+        clients = list(listeners)
+    if not clients:
+        return
+    payload = f"data: {json.dumps(public_state(), ensure_ascii=False)}\n\n".encode("utf-8")
+    stale = []
+    for client in clients:
+        try:
+            client.send(payload)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            stale.append(client)
+    if stale:
+        with listeners_lock:
+            for client in stale:
+                listeners.discard(client)
+
+
+def emit(delay=0):
+    global emit_deadline
+    candidate = time.monotonic() + delay
+    with emit_condition:
+        if emit_deadline is None or candidate < emit_deadline:
+            emit_deadline = candidate
+        emit_condition.notify()
+
+
+def emit_worker():
+    global emit_deadline
+    while True:
+        with emit_condition:
+            while emit_deadline is None:
+                emit_condition.wait()
+            remaining = emit_deadline - time.monotonic()
+            if remaining > 0:
+                emit_condition.wait(remaining)
+                continue
+            emit_deadline = None
+        try:
+            broadcast_state()
+        except Exception:
+            traceback.print_exc()
+
+
+def roster_match(name, student_id):
+    return (name, student_id) in roster_lookup
+
+
+def round_number(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    return value if value in (1, 2, 3) else None
+
+
+def sign_presence(value):
+    return hmac.new(PRESENCE_SECRET.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def make_presence_token(scope):
+    bucket = int(time.time() // PRESENCE_BUCKET_SECONDS)
+    signature = sign_presence(f"presence:{scope}:{bucket}")
+    return f"{bucket}.{signature}"
+
+
+def valid_presence_token(scope, token):
+    try:
+        bucket_text, signature = str(token).split(".", 1)
+        bucket = int(bucket_text)
+    except (TypeError, ValueError):
+        return False
+    current_bucket = int(time.time() // PRESENCE_BUCKET_SECONDS)
+    if bucket not in (current_bucket, current_bucket - 1):
+        return False
+    expected = sign_presence(f"presence:{scope}:{bucket}")
+    return hmac.compare_digest(signature, expected)
+
+
+def make_checkin_ticket(scope):
+    expires_at = int(time.time()) + CHECKIN_TTL_SECONDS
+    nonce = uuid.uuid4().hex
+    payload = f"checkin:{scope}:{expires_at}:{nonce}"
+    return f"{scope}.{expires_at}.{nonce}.{sign_presence(payload)}"
+
+
+def valid_checkin_ticket(scope, ticket):
+    try:
+        ticket_scope, expires_at, nonce, signature = str(ticket).split(".", 3)
+        expires_at = int(expires_at)
+    except (TypeError, ValueError):
+        return False
+    if ticket_scope != str(scope) or expires_at < int(time.time()):
+        return False
+    payload = f"checkin:{ticket_scope}:{expires_at}:{nonce}"
+    return hmac.compare_digest(signature, sign_presence(payload))
+
+
+def make_player_ticket(game_number, student_id):
+    expires_at = int(time.time()) + 4 * 60 * 60
+    nonce = uuid.uuid4().hex
+    payload = f"player:{game_number}:{student_id}:{expires_at}:{nonce}"
+    return f"{expires_at}.{nonce}.{sign_presence(payload)}"
+
+
+def valid_player_ticket(game_number, student_id, ticket):
+    try:
+        expires_at, nonce, signature = str(ticket).split(".", 2)
+        expires_at = int(expires_at)
+    except (TypeError, ValueError):
+        return False
+    if expires_at < int(time.time()):
+        return False
+    payload = f"player:{game_number}:{student_id}:{expires_at}:{nonce}"
+    return hmac.compare_digest(signature, sign_presence(payload))
+
+
+def normalize_answer(value):
+    return "".join(ch for ch in str(value).strip().lower() if ch.isalnum() or "\u4e00" <= ch <= "\u9fff")
+
+
+def game_number(value):
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return None
+    return value if value in (1, 2) else None
+
+
+def rank_game_participants(number, game):
+    questions = GAME_QUESTIONS[str(number)]
+    ranked = []
+    for student_id, participant in game["participants"].items():
+        answers = game["answers"].get(student_id, {})
+        correct_count = 0
+        total_ms = 0
+        for index, question in enumerate(questions):
+            answer = answers.get(str(index))
+            if answer is None:
+                total_ms += int(question.get("duration", 30)) * 1000
+            else:
+                correct_count += int(bool(answer.get("correct")))
+                total_ms += max(0, int(answer.get("elapsed_ms", 0)))
+        ranked.append({
+            "name": participant["name"],
+            "student_id": student_id,
+            "correct_count": correct_count,
+            "time_ms": total_ms,
+            "time": f"{total_ms / 1000:.2f}s",
+        })
+    ranked.sort(key=lambda item: (-item["correct_count"], item["time_ms"], item["student_id"]))
+    return ranked[:30]
+
+
+def schedule_game_advance(number, question_index, phase, started_at, due_at):
+    def advance():
+        next_schedule = None
+        with state_lock:
+            game = state["games"].get(str(number), {})
+            if (
+                state.get("mode") != "game"
+                or state.get("active_game") != number
+                or game.get("phase") != phase
+                or game.get("question_index") != question_index
+                or game.get("question_started_at" if phase == "question" else "reveal_started_at") != started_at
+            ):
+                return
+            if number == 1 and phase == "question":
+                game["phase"] = "reveal"
+                game["reveal_started_at"] = int(time.time() * 1000)
+                state["last_event"] = f"《{game['title']}》第 {question_index + 1} 题公布正确答案"
+                next_schedule = (number, question_index, "reveal", game["reveal_started_at"], game["reveal_started_at"] + GAME_ANSWER_REVEAL_SECONDS * 1000)
+            else:
+                next_index = question_index + 1
+                if next_index >= len(GAME_QUESTIONS[str(number)]):
+                    game["phase"] = "finished"
+                    state["last_event"] = f"《{game['title']}》答题结束，等待公布胜利名单"
+                else:
+                    game["phase"] = "question"
+                    game["question_index"] = next_index
+                    game["question_started_at"] = int(time.time() * 1000)
+                    game["reveal_started_at"] = 0
+                    game["submitted_count"] = 0
+                    state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
+                    question = GAME_QUESTIONS[str(number)][next_index]
+                    next_schedule = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + int(question.get("duration", 30)) * 1000)
+            persist()
+        emit()
+        if next_schedule:
+            schedule_game_advance(*next_schedule)
+
+    timer = threading.Timer(max(0, (due_at - int(time.time() * 1000)) / 1000), advance)
+    timer.daemon = True
+    timer.start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "NYLottery/0.1"
+
+    def log_message(self, format, *args):
+        print(f"[{self.log_date_time_string()}] {format % args}")
+
+    def send_json(self, value, status=HTTPStatus.OK):
+        body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_text(self, value, status=HTTPStatus.OK):
+        body = value.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def authorized(self):
+        token = self.headers.get("X-Admin-Token", "")
+        query_token = parse_qs(urlparse(self.path).query).get("token", [""])[0]
+        return ADMIN_TOKEN and (token == ADMIN_TOKEN or query_token == ADMIN_TOKEN)
+
+    def screen_authorized(self):
+        screen_token = self.headers.get("X-Screen-Token", "")
+        admin_token = self.headers.get("X-Admin-Token", "")
+        return (
+            SCREEN_TOKEN and hmac.compare_digest(screen_token, SCREEN_TOKEN)
+        ) or (
+            ADMIN_TOKEN and hmac.compare_digest(admin_token, ADMIN_TOKEN)
+        )
+
+    def read_body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 2_000_000:
+            raise ValueError("请求内容过大")
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/screen/presence":
+            if not self.screen_authorized():
+                self.send_json({"error": "需要现场大屏凭证"}, HTTPStatus.UNAUTHORIZED)
+                return
+            query = parse_qs(parsed.query)
+            requested_scope = query.get("scope", [""])[0]
+            if requested_scope.startswith("game"):
+                number = game_number(requested_scope[4:])
+                if not number:
+                    self.send_json({"error": "游戏轮次不合法"}, HTTPStatus.BAD_REQUEST)
+                    return
+                scope = f"game{number}"
+                path = f"/game?game={number}"
+            else:
+                round_value = round_number(query.get("round", [""])[0])
+                if not round_value:
+                    self.send_json({"error": "轮次不合法"}, HTTPStatus.BAD_REQUEST)
+                    return
+                scope = f"round{round_value}"
+                path = f"/join?round={round_value}"
+            token = make_presence_token(scope)
+            self.send_json({
+                "path": f"{path}#presence={token}",
+                "refresh_after": PRESENCE_BUCKET_SECONDS,
+            })
+            return
+        if parsed.path == "/api/state":
+            self.send_json(public_state())
+            return
+        if parsed.path == "/api/events":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            self.connection.settimeout(5)
+            client = EventClient(self.wfile)
+            try:
+                with client.lock:
+                    payload = f"data: {json.dumps(public_state(), ensure_ascii=False)}\n\n".encode("utf-8")
+                    with listeners_lock:
+                        listeners.add(client)
+                    client.stream.write(payload)
+                    client.stream.flush()
+                while True:
+                    time.sleep(20)
+                    client.send(b": keep-alive\n\n")
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            finally:
+                with listeners_lock:
+                    listeners.discard(client)
+            return
+        if parsed.path == "/api/roster":
+            if not self.authorized():
+                self.send_json({"error": "需要后台口令"}, HTTPStatus.UNAUTHORIZED)
+                return
+            self.send_json({"roster": roster})
+            return
+        if parsed.path == "/api/admin/gifts":
+            if not self.authorized():
+                self.send_json({"error": "需要后台口令"}, HTTPStatus.UNAUTHORIZED)
+                return
+            self.send_json({"gifts": gifts})
+            return
+        if parsed.path in ("/", "/screen"):
+            self.serve_file("screen.html")
+            return
+        if parsed.path == "/join":
+            self.serve_file("join.html")
+            return
+        if parsed.path == "/game":
+            self.serve_file("game.html")
+            return
+        if parsed.path == "/admin":
+            self.serve_file("admin.html")
+            return
+        self.serve_static(parsed.path)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        try:
+            body = self.read_body()
+        except (ValueError, json.JSONDecodeError) as exc:
+            self.send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+            return
+
+        if parsed.path == "/api/presence/checkin":
+            self.create_checkin(body)
+            return
+        if parsed.path == "/api/submit":
+            self.submit(body)
+            return
+        if parsed.path == "/api/game/join":
+            self.join_game(body)
+            return
+        if parsed.path == "/api/game/answer":
+            self.answer_game(body)
+            return
+        if parsed.path.startswith("/api/admin/") and not self.authorized():
+            self.send_json({"error": "需要后台口令"}, HTTPStatus.UNAUTHORIZED)
+            return
+        if parsed.path == "/api/admin/round":
+            self.change_round(body)
+            return
+        if parsed.path == "/api/admin/draw":
+            self.draw_winner()
+            return
+        if parsed.path == "/api/admin/roster":
+            self.update_roster(body)
+            return
+        if parsed.path == "/api/admin/gifts":
+            self.update_gifts(body)
+            return
+        if parsed.path == "/api/admin/reset":
+            self.reset_state()
+            return
+        if parsed.path == "/api/admin/game":
+            self.control_game(body)
+            return
+        self.send_json({"error": "未找到接口"}, HTTPStatus.NOT_FOUND)
+
+    def submit(self, body):
+        name = str(body.get("name", "")).strip()
+        student_id = str(body.get("student_id", "")).strip()
+        text = str(body.get("text", "")).strip()
+        if not name or not student_id:
+            self.send_json({"error": "请完整填写姓名和学号"}, HTTPStatus.BAD_REQUEST)
+            return
+        with state_lock:
+            current_round = state["active_round"]
+            if not valid_checkin_ticket(f"round{current_round}", body.get("checkin_token", "")):
+                self.send_json({"error": "请重新扫描现场大屏二维码后参与抽奖"}, HTTPStatus.FORBIDDEN)
+                return
+            if not state["collecting"]:
+                self.send_json({"error": "本轮暂时停止收集，请等待主持人继续"}, HTTPStatus.CONFLICT)
+                return
+            if current_round == 3:
+                self.receive_gift(name, student_id)
+                return
+            if not text:
+                self.send_json({"error": "请填写要发送的内容"}, HTTPStatus.BAD_REQUEST)
+                return
+            if len(text) > 80:
+                self.send_json({"error": "内容最多 80 个字"}, HTTPStatus.BAD_REQUEST)
+                return
+            if current_round in (1, 2) and not roster_match(name, student_id):
+                self.send_json({"error": "姓名和学号不在学院名单中，请检查后重试"}, HTTPStatus.FORBIDDEN)
+                return
+            message = {
+                "id": str(uuid.uuid4()),
+                "round": current_round,
+                "name": name,
+                "student_id": student_id,
+                "text": text,
+                "created_at": int(time.time()),
+            }
+            state["messages"].append(message)
+            state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+            state["last_event"] = f"{name} 送来了新年{state['rounds'][str(current_round)]['title']}"
+            persist()
+        emit()
+        self.send_json({"ok": True, "message": message})
+
+    def create_checkin(self, body):
+        requested_scope = str(body.get("scope", "")).strip()
+        if requested_scope.startswith("game"):
+            number = game_number(requested_scope[4:])
+            scope = f"game{number}" if number else ""
+        else:
+            round_value = round_number(body.get("round"))
+            scope = f"round{round_value}" if round_value else ""
+        if not scope or not valid_presence_token(scope, body.get("presence_token", "")):
+            self.send_json({"error": "现场二维码已过期，请重新扫描大屏"}, HTTPStatus.FORBIDDEN)
+            return
+        with state_lock:
+            if scope.startswith("game"):
+                game = state["games"][str(number)]
+                if state["mode"] != "game" or state["active_game"] != number or game["phase"] not in ("lobby", "question"):
+                    self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
+                    return
+            elif round_value != state["active_round"] or not state["collecting"] or state["mode"] != "lottery":
+                    self.send_json({"error": "当前轮次暂未开放参与"}, HTTPStatus.CONFLICT)
+                    return
+        self.send_json({
+            "ok": True,
+            "checkin_token": make_checkin_ticket(scope),
+            "expires_in": CHECKIN_TTL_SECONDS,
+        })
+
+    def join_game(self, body):
+        number = game_number(body.get("game"))
+        name = str(body.get("name", "")).strip()
+        student_id = str(body.get("student_id", "")).strip()
+        if not number or not name or not student_id:
+            self.send_json({"error": "请完整填写姓名和学号"}, HTTPStatus.BAD_REQUEST)
+            return
+        if not valid_checkin_ticket(f"game{number}", body.get("checkin_token", "")):
+            self.send_json({"error": "请重新扫描现场大屏二维码后参与游戏"}, HTTPStatus.FORBIDDEN)
+            return
+        if not roster_match(name, student_id):
+            self.send_json({"error": "姓名和学号不在学院名单中，请检查后重试"}, HTTPStatus.FORBIDDEN)
+            return
+        with state_lock:
+            game = state["games"][str(number)]
+            if state["mode"] != "game" or state["active_game"] != number or game["phase"] not in ("lobby", "question"):
+                self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
+                return
+            participant = {
+                "name": name,
+                "student_id": student_id,
+                "joined_at": int(time.time() * 1000),
+            }
+            try:
+                append_game_event("join", number, game, student_id, participant=participant)
+            except OSError:
+                self.send_json({"error": "暂时无法保存参与记录，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+            game["participants"][student_id] = participant
+            game["answers"].setdefault(student_id, {})
+            state["last_event"] = f"{name} 加入了游戏《{game['title']}》"
+        emit(0.25)
+        self.send_json({
+            "ok": True,
+            "player_token": make_player_ticket(number, student_id),
+            "game": public_state()["game"],
+        })
+
+    def answer_game(self, body):
+        number = game_number(body.get("game"))
+        student_id = str(body.get("student_id", "")).strip()
+        answer = str(body.get("answer", "")).strip()
+        question_index = body.get("question_index")
+        if not number or not student_id or not answer or not valid_player_ticket(number, student_id, body.get("player_token", "")):
+            self.send_json({"error": "答题身份已失效，请重新扫码加入"}, HTTPStatus.FORBIDDEN)
+            return
+        with state_lock:
+            game = state["games"][str(number)]
+            if state["mode"] != "game" or state["active_game"] != number or game["phase"] != "question":
+                self.send_json({"error": "当前没有正在作答的题目"}, HTTPStatus.CONFLICT)
+                return
+            if question_index != game["question_index"]:
+                self.send_json({"error": "题目已经切换，请查看当前题目"}, HTTPStatus.CONFLICT)
+                return
+            if student_id not in game["participants"]:
+                self.send_json({"error": "请先加入游戏"}, HTTPStatus.FORBIDDEN)
+                return
+            key = str(question_index)
+            answers = game["answers"].setdefault(student_id, {})
+            if key in answers:
+                self.send_json({"ok": True, "already_submitted": True})
+                return
+            question = GAME_QUESTIONS[str(number)][question_index]
+            elapsed_ms = max(0, int(time.time() * 1000) - int(game["question_started_at"]))
+            grace_seconds = 0 if number == 1 else 3
+            if elapsed_ms > (int(question.get("duration", 30)) + grace_seconds) * 1000:
+                self.send_json({"error": "本题答题时间已结束"}, HTTPStatus.CONFLICT)
+                return
+            correct = normalize_answer(answer) == normalize_answer(question["answer"])
+            record = {
+                "answer": answer,
+                "correct": correct,
+                "elapsed_ms": elapsed_ms,
+                "submitted_at": int(time.time() * 1000),
+            }
+            try:
+                append_game_event("answer", number, game, student_id, question_index=question_index, record=record)
+            except OSError:
+                self.send_json({"error": "暂时无法保存答案，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+            answers[key] = record
+            game["submitted_count"] += 1
+        emit(0.25)
+        self.send_json({"ok": True})
+
+    def control_game(self, body):
+        number = game_number(body.get("game"))
+        action = str(body.get("action", ""))
+        if not number or action not in ("lobby", "start", "next", "results", "idle"):
+            self.send_json({"error": "游戏轮次或操作不合法"}, HTTPStatus.BAD_REQUEST)
+            return
+        schedule_args = None
+        with state_lock:
+            state["mode"] = "game"
+            state["active_game"] = number
+            game = state["games"][str(number)]
+            if action == "lobby":
+                state["games"][str(number)] = initial_game(number)
+                game = state["games"][str(number)]
+                game["phase"] = "lobby"
+                state["last_event"] = f"游戏第 {number} 轮《{game['title']}》开始扫码"
+            elif action == "idle":
+                game["phase"] = "idle"
+                state["last_event"] = f"游戏第 {number} 轮待机"
+            elif action in ("start", "next"):
+                next_index = 0 if action == "start" else game["question_index"] + 1
+                if next_index >= len(GAME_QUESTIONS[str(number)]):
+                    self.send_json({"error": "已经是最后一题，请公布胜利名单"}, HTTPStatus.CONFLICT)
+                    return
+                game["phase"] = "question"
+                game["question_index"] = next_index
+                game["question_started_at"] = int(time.time() * 1000)
+                game["reveal_started_at"] = 0
+                game["submitted_count"] = 0
+                state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
+                question = GAME_QUESTIONS[str(number)][next_index]
+                schedule_args = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + int(question.get("duration", 30)) * 1000)
+            elif action == "results":
+                game["winners"] = rank_game_participants(number, game)
+                game["phase"] = "results"
+                state["last_event"] = f"《{game['title']}》公布胜利名单"
+            persist()
+        emit()
+        if schedule_args:
+            schedule_game_advance(*schedule_args)
+        self.send_json({"ok": True, "state": public_state()})
+
+    def receive_gift(self, name, student_id):
+        existing = next(
+            (item for item in state["gift_receipts"] if item["student_id"] == student_id),
+            None,
+        )
+        if existing:
+            self.send_json({
+                "ok": True,
+                "already_received": True,
+                "gift": existing["gift"],
+                "message": existing,
+            })
+            return
+        if not gifts:
+            self.send_json({"error": "礼物池暂时为空，请联系现场工作人员"}, HTTPStatus.CONFLICT)
+            return
+        gift = random.choice(gifts)
+        receipt = {
+            "id": str(uuid.uuid4()),
+            "round": 3,
+            "name": name,
+            "student_id": student_id,
+            "text": f"查收了「{gift['name']}」",
+            "gift": json.loads(json.dumps(gift, ensure_ascii=False)),
+            "created_at": int(time.time()),
+        }
+        state["gift_receipts"].append(receipt)
+        state["messages"].append(receipt)
+        state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+        state["last_event"] = f"{name} 查收了计算机学院送出的{gift['name']}"
+        persist()
+        emit()
+        self.send_json({"ok": True, "gift": gift, "message": receipt})
+
+    def change_round(self, body):
+        new_round = round_number(body.get("round"))
+        action = body.get("action", "start")
+        if not new_round or action not in ("start", "pause", "resume"):
+            self.send_json({"error": "轮次或操作不合法"}, HTTPStatus.BAD_REQUEST)
+            return
+        with state_lock:
+            state["mode"] = "lottery"
+            state["active_round"] = new_round
+            state["collecting"] = action != "pause"
+            if action == "start":
+                state["messages"] = []
+                if new_round == 3:
+                    state["gift_receipts"] = []
+                state["last_event"] = f"第 {new_round} 轮开始：{state['rounds'][str(new_round)]['title']}"
+            elif action == "pause":
+                state["last_event"] = f"第 {new_round} 轮已暂停，准备抽奖"
+            else:
+                state["last_event"] = f"第 {new_round} 轮继续收集"
+            persist()
+        emit()
+        self.send_json({"ok": True, "state": public_state()})
+
+    def draw_winner(self):
+        with state_lock:
+            if state.get("mode") != "lottery":
+                self.send_json({"error": "当前正在进行游戏环节，请先切回抽奖轮次"}, HTTPStatus.CONFLICT)
+                return
+            current_round = state["active_round"]
+            round_state = state["rounds"][str(current_round)]
+            if round_state["drawn"] >= round_state["max_winners"]:
+                self.send_json({"error": "本轮抽奖名额已用完"}, HTTPStatus.CONFLICT)
+                return
+            previous = {
+                item["student_id"]
+                for item in state["winners"]
+                if item["round"] == current_round
+            }
+            entries = state["gift_receipts"] if current_round == 3 else state["messages"]
+            eligible = [
+                item for item in entries
+                if item["round"] == current_round and item["student_id"] not in previous
+            ]
+            if not eligible:
+                self.send_json({"error": "本轮还没有可抽取的参与者"}, HTTPStatus.CONFLICT)
+                return
+            by_student = {}
+            for item in eligible:
+                by_student[item["student_id"]] = item
+            winner = random.choice(list(by_student.values()))
+            record = {
+                "id": str(uuid.uuid4()),
+                "round": current_round,
+                "prize": round_state["prize"],
+                "name": winner["name"],
+                "student_id": winner["student_id"],
+                "text": winner["text"],
+                "created_at": int(time.time()),
+            }
+            state["winners"].append(record)
+            round_state["drawn"] += 1
+            state["collecting"] = False
+            state["last_event"] = f"恭喜 {winner['name']} 获得{round_state['prize']}！"
+            persist()
+        emit()
+        self.send_json({"ok": True, "winner": record, "state": public_state()})
+
+    def update_roster(self, body):
+        entries = body.get("roster")
+        if not isinstance(entries, list):
+            self.send_json({"error": "名单格式不合法"}, HTTPStatus.BAD_REQUEST)
+            return
+        cleaned = []
+        seen = set()
+        for item in entries:
+            name = str(item.get("name", "")).strip()
+            student_id = str(item.get("student_id", "")).strip()
+            if name and student_id and student_id not in seen:
+                cleaned.append({"name": name, "student_id": student_id})
+                seen.add(student_id)
+        if not cleaned:
+            self.send_json({"error": "名单不能为空"}, HTTPStatus.BAD_REQUEST)
+            return
+        global roster_lookup
+        with state_lock:
+            roster[:] = cleaned
+            roster_lookup = {(item["name"], item["student_id"]) for item in roster}
+            write_json(ROSTER_FILE, roster)
+        emit()
+        self.send_json({"ok": True, "count": len(roster)})
+
+    def update_gifts(self, body):
+        entries = body.get("gifts")
+        if not isinstance(entries, list):
+            self.send_json({"error": "礼物池格式不合法"}, HTTPStatus.BAD_REQUEST)
+            return
+        cleaned = []
+        seen = set()
+        for item in entries:
+            name = str(item.get("name", "")).strip()
+            description = str(item.get("description", "")).strip()
+            if name and description and name not in seen:
+                cleaned.append({"name": name, "description": description})
+                seen.add(name)
+        if not cleaned:
+            self.send_json({"error": "礼物池不能为空"}, HTTPStatus.BAD_REQUEST)
+            return
+        gifts[:] = cleaned
+        write_json(GIFTS_FILE, gifts)
+        emit()
+        self.send_json({"ok": True, "count": len(gifts)})
+
+    def reset_state(self):
+        with state_lock:
+            checkpoint = state["_game_journal_seq"]
+            state.clear()
+            state.update(initial_state())
+            state["_game_journal_seq"] = checkpoint
+            persist()
+        emit()
+        self.send_json({"ok": True, "state": public_state()})
+
+    def serve_file(self, filename):
+        self.serve_static("/" + filename)
+
+    def serve_static(self, path):
+        relative = path.lstrip("/") or "screen.html"
+        candidate = (STATIC_DIR / relative).resolve()
+        if STATIC_DIR not in candidate.parents and candidate != STATIC_DIR:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        try:
+            body = candidate.read_bytes()
+        except FileNotFoundError:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".svg": "image/svg+xml",
+        }.get(candidate.suffix.lower(), "application/octet-stream")
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    threading.Thread(target=emit_worker, name="state-broadcast", daemon=True).start()
+    if not ROSTER_FILE.exists():
+        write_json(ROSTER_FILE, roster)
+    if not STATE_FILE.exists():
+        write_json(STATE_FILE, state)
+    if not GIFTS_FILE.exists():
+        write_json(GIFTS_FILE, gifts)
+    if state.get("mode") == "game":
+        number = game_number(state.get("active_game"))
+        if number:
+            game = state["games"][str(number)]
+            index = game.get("question_index", -1)
+            if 0 <= index < len(GAME_QUESTIONS[str(number)]):
+                if game.get("phase") == "question":
+                    started_at = game["question_started_at"]
+                    due_at = started_at + int(GAME_QUESTIONS[str(number)][index].get("duration", 30)) * 1000
+                    schedule_game_advance(number, index, "question", started_at, due_at)
+                elif number == 1 and game.get("phase") == "reveal":
+                    started_at = game["reveal_started_at"]
+                    due_at = started_at + GAME_ANSWER_REVEAL_SECONDS * 1000
+                    schedule_game_advance(number, index, "reveal", started_at, due_at)
+    class GameHTTPServer(ThreadingHTTPServer):
+        request_queue_size = 256
+
+    server = GameHTTPServer(("0.0.0.0", PORT), Handler)
+    print(f"NY lottery server listening on :{PORT}", flush=True)
+    server.serve_forever()

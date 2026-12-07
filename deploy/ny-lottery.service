@@ -1,0 +1,15 @@
+[Unit]
+Description=Computer School New Year Gala interactive system
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ny-party-lottery
+EnvironmentFile=/etc/ny-lottery.env
+ExecStart=/usr/bin/python3 /opt/ny-party-lottery/app.py
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=8192:524288
+
+[Install]
+WantedBy=multi-user.target
