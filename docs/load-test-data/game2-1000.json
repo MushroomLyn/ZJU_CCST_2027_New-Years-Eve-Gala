@@ -1,0 +1,38 @@
+{
+  "users": 1000,
+  "game": 2,
+  "started_at": "2026-12-07T17:39:11+0800",
+  "sse_opened": 0,
+  "sse_open_errors": {},
+  "checkin_latency": {
+    "count": 1000,
+    "p50_ms": 145.8,
+    "p95_ms": 173.9,
+    "p99_ms": 188.3,
+    "max_ms": 219.0
+  },
+  "join_latency": {
+    "count": 1000,
+    "p50_ms": 165.6,
+    "p95_ms": 181.6,
+    "p99_ms": 195.0,
+    "max_ms": 218.6
+  },
+  "joined": 1000,
+  "join_errors": {},
+  "start_response_ms": 195.2,
+  "answer_success": 1000,
+  "answer_attempted": 1000,
+  "answer_latency": {
+    "count": 1000,
+    "p50_ms": 149.8,
+    "p95_ms": 174.3,
+    "p99_ms": 183.6,
+    "max_ms": 212.0
+  },
+  "answer_errors": {},
+  "next_question_index": 1,
+  "auto_next_delay_ms": 8,
+  "sse_mode": "external_server_side_sink",
+  "finished_at": "2026-12-07T17:40:02+0800"
+}

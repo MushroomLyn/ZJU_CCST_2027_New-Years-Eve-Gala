@@ -1,0 +1,40 @@
+{
+  "users": 1000,
+  "game": 1,
+  "opened": 1000,
+  "open_errors": {},
+  "disconnects": 0,
+  "frame_errors": 0,
+  "sampled_json_errors": 0,
+  "total_events": 62339,
+  "phases": {
+    "question:0": {
+      "delivered": 1000,
+      "started_at_ms": 1796636298166,
+      "lag_p50_ms": 76.3,
+      "lag_p95_ms": 139.6,
+      "lag_max_ms": 145.4,
+      "delivery_spread_ms": 131.2
+    },
+    "reveal:0": {
+      "delivered": 1000,
+      "started_at_ms": 1796636328166,
+      "lag_p50_ms": 61.3,
+      "lag_p95_ms": 77.0,
+      "lag_max_ms": 78.7,
+      "delivery_spread_ms": 56.3
+    },
+    "question:1": {
+      "delivered": 1000,
+      "started_at_ms": 1796636338167,
+      "lag_p50_ms": 59.8,
+      "lag_p95_ms": 88.3,
+      "lag_max_ms": 90.2,
+      "delivery_spread_ms": 53.6
+    }
+  },
+  "timing": {
+    "question_to_reveal_delay_ms": 0,
+    "reveal_to_next_delay_ms": 1
+  }
+}
