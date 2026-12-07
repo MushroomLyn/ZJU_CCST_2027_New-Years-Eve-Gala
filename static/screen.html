@@ -355,8 +355,11 @@
       renderRoundOneFeed(roundMessages);
       roundOneWinnerList.innerHTML = roundWinners.map((item) => `
         <div class="round-one-winner">
-          <strong>${escapeHtml(item.name)}：</strong>
-          <span>${escapeHtml(item.text)}</span>
+          <div class="round-one-winner-main">
+            <strong>${escapeHtml(item.name)}：</strong>
+            <span>${escapeHtml(item.text)}</span>
+          </div>
+          ${roundNumber === 1 && item.masked_token ? `<small class="round-one-winner-token">领奖令牌：${escapeHtml(item.masked_token)}</small>` : ''}
         </div>`).join('');
       roundThreeWinnerName.textContent = roundWinners.map((item) => item.name).join('、');
     }

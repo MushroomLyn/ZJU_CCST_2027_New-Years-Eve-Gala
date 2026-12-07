@@ -89,6 +89,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             draw = admin("/api/admin/draw", {})
         assert draw["winner"]["participant_id"] == first["participant_id"]
         assert "student_id" not in draw["winner"]
+        expected_mask = first["claim_token"][:7] + "-***-" + first["claim_token"][-4:]
+        assert draw["winner"]["masked_token"] == expected_mask
+        assert first["claim_token"] not in json.dumps(draw["state"], ensure_ascii=False)
         status, claim_status = request("/api/claim/status", {"claim_token": first["claim_token"]})
         assert status == 200 and claim_status["claim"]["won"]
         status, loser = request("/api/claim/status", {"claim_token": second["claim_token"]})
@@ -161,6 +164,11 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         restored = load_app(root / "app.py")
         assert restored.state["claims"][game_tokens[-1]]["won"]
         assert restored.state["claims"][first["claim_token"]]["redeemed"]
+        saved = json.loads((root / "data" / "state.json").read_text(encoding="utf-8"))
+        saved["winners"][0].pop("masked_token")
+        (root / "data" / "state.json").write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+        restored_legacy = load_app(root / "app.py")
+        assert restored_legacy.public_state()["winners"][0]["masked_token"] == expected_mask
     finally:
         server.shutdown()
         server.server_close()

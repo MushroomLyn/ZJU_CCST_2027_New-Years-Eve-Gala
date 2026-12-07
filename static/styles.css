@@ -77,9 +77,11 @@ body.screen-loading::before { display: none; }
 .round-one-winner-panel h1 { margin: 0; color: #ffff99; font-size: 1.88cqw; font-weight: 400; letter-spacing: .18cqw; text-align: center; }
 .round-one-winner-panel h1 span { letter-spacing: .06cqw; }
 .round-one-winner-list { display: grid; gap: 3.7cqh; width: 52%; margin: 15.5cqh 0 0 37.6%; }
-.round-one-winner { display: flex; align-items: baseline; gap: .8cqw; white-space: nowrap; }
-.round-one-winner strong { flex: none; color: #ffff99; font-size: 1.9cqw; font-weight: 400; letter-spacing: .14cqw; }
-.round-one-winner span { overflow: hidden; color: #f7f6dc; font-size: 1.3cqw; letter-spacing: .14cqw; text-overflow: ellipsis; }
+.round-one-winner { display: flex; flex-direction: column; gap: .3cqh; white-space: nowrap; }
+.round-one-winner-main { display: flex; align-items: baseline; gap: .8cqw; min-width: 0; }
+.round-one-winner-main strong { flex: none; color: #ffff99; font-size: 1.9cqw; font-weight: 400; letter-spacing: .14cqw; }
+.round-one-winner-main span { overflow: hidden; color: #f7f6dc; font-size: 1.3cqw; letter-spacing: .14cqw; text-overflow: ellipsis; }
+.round-one-winner-token { color: #ffff99; font-size: 1.05cqw; letter-spacing: .08cqw; }
 
 .round-three-winner-panel { position: absolute; inset: 0; text-align: center; }
 .round-three-congratulations { position: absolute; top: 15.8%; left: 0; width: 100%; margin: 0; color: #ffff99; font-size: 1.86cqw; letter-spacing: .26cqw; }

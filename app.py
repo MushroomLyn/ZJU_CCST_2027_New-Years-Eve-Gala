@@ -210,6 +210,29 @@ def replay_game_journal():
 
 
 replay_game_journal()
+
+
+def mask_claim_token(token):
+    parts = token.split("-")
+    if len(parts) == 5 and parts[0] == "NY" and all(len(part) == 4 for part in parts[1:]):
+        return f"NY-{parts[1]}-***-{parts[-1]}"
+    return "***"
+
+
+def backfill_masked_winners():
+    lottery_tokens = {
+        claim.get("participant_id"): token
+        for token, claim in state["claims"].items()
+        if claim.get("kind") == "lottery" and claim.get("participant_id")
+    }
+    for winner in state["winners"]:
+        if winner.get("round") == 1 and not winner.get("masked_token"):
+            token = lottery_tokens.get(winner.get("participant_id"))
+            if token:
+                winner["masked_token"] = mask_claim_token(token)
+
+
+backfill_masked_winners()
 issued_claim_tokens = set(state["claims"])
 round_one_checkins = {
     (claim["run_id"], claim["checkin_hash"]): token
@@ -1105,6 +1128,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             if current_round == 1:
                 record["participant_id"] = winner["participant_id"]
+                record["masked_token"] = mask_claim_token(winner["token"])
                 winner["won"] = True
                 winner["prize"] = round_state["prize"]
             else:
