@@ -19,3 +19,5 @@ jobs:
         run: python -m py_compile app.py
       - name: Verify journal recovery
         run: python loadtest/test_journal.py
+      - name: Verify nickname and claim flow
+        run: python loadtest/test_claim_flow.py

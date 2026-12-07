@@ -178,7 +178,6 @@ async def run(args):
         async def join_one(index):
             await asyncio.sleep((index - 1) * args.join_seconds / args.users)
             async with join_semaphore:
-                student_id = f"LT{index:06d}"
                 presence = await current_qr_token()
                 status, data, ms = await post_json(
                     session, "/api/presence/checkin",
@@ -191,13 +190,13 @@ async def run(args):
                     return
                 status, data, ms = await post_json(
                     session, "/api/game/join",
-                    {"game": args.game, "name": f"LoadTest{index:04d}",
-                     "student_id": student_id, "checkin_token": data["checkin_token"]},
+                    {"game": args.game, "nickname": f"LoadTest{index:04d}",
+                     "checkin_token": data["checkin_token"]},
                     timeout=40, base=REQUEST_BASES[(index - 1) % len(REQUEST_BASES)],
                 )
                 join_latencies.append(ms)
                 if status == 200:
-                    joined[index] = data["player_token"]
+                    joined[index] = (data["player_id"], data["player_token"])
                 else:
                     join_errors[f"join {status}: {data.get('error', '')[:70]}"] += 1
 
@@ -221,24 +220,27 @@ async def run(args):
         answer_latencies = []
         answer_errors = Counter()
         answer_success = 0
+        claim_tokens = []
         answer_semaphore = asyncio.Semaphore(400)
         answer_items = sorted(joined.items())
         correct_answer = "C" if args.game == 1 else "无曰已是无曰遂真"
 
-        async def answer_one(position, index, player_token):
+        async def answer_one(position, index, credentials):
             nonlocal answer_success
             await asyncio.sleep(position * args.answer_seconds / max(1, len(answer_items)))
             async with answer_semaphore:
                 status, data, ms = await post_json(
                     session, "/api/game/answer",
-                    {"game": args.game, "student_id": f"LT{index:06d}",
-                     "player_token": player_token, "question_index": 0,
+                    {"game": args.game, "player_id": credentials[0],
+                     "player_token": credentials[1], "question_index": 0,
                      "answer": correct_answer},
                     timeout=35, base=REQUEST_BASES[(index - 1) % len(REQUEST_BASES)],
                 )
                 answer_latencies.append(ms)
                 if status == 200:
                     answer_success += 1
+                    if data.get("claim_token"):
+                        claim_tokens.append(data["claim_token"])
                 else:
                     answer_errors[f"{status}: {data.get('error', '')[:70]}"] += 1
 
@@ -247,6 +249,8 @@ async def run(args):
         result["answer_attempted"] = len(answer_items)
         result["answer_latency"] = latency_summary(answer_latencies)
         result["answer_errors"] = dict(answer_errors)
+        result["claim_tokens_issued"] = len(claim_tokens)
+        result["claim_token_duplicates"] = len(claim_tokens) - len(set(claim_tokens))
         print(f"Answers: {answer_success}/{len(answer_items)}; answer p95={result['answer_latency']['p95_ms']} ms", flush=True)
 
         next_state = None

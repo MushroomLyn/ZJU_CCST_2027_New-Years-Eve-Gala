@@ -1,0 +1,168 @@
+"""Exercise nickname participation, private claim tokens, ranking, and recovery."""
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+APP = Path(__file__).resolve().parents[1] / "app.py"
+
+
+def load_app(path):
+    spec = importlib.util.spec_from_file_location("lottery_claim_flow_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_TOKEN": "test-admin", "PRESENCE_SECRET": "test-presence"}):
+    root = Path(directory)
+    shutil.copy2(APP, root / "app.py")
+    (root / "data").mkdir()
+    app = load_app(root / "app.py")
+    app.persist()
+    app.Handler.log_message = lambda self, fmt, *args: None
+    server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def request(path, body=None, admin=False):
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"}
+        if admin:
+            headers["X-Admin-Token"] = "test-admin"
+        try:
+            with urlopen(Request(base + path, data=data, headers=headers), timeout=5) as response:
+                return response.status, json.load(response)
+        except HTTPError as error:
+            return error.code, json.load(error)
+
+    def checkin(scope):
+        details = {"scope": scope} if scope.startswith("game") else {"round": int(scope[5:])}
+        status, result = request("/api/presence/checkin", {**details, "presence_token": app.make_presence_token(scope)})
+        assert status == 200, result
+        return result["checkin_token"]
+
+    def admin(path, body):
+        status, result = request(path, body, admin=True)
+        assert status == 200, result
+        return result
+
+    try:
+        first_checkin = checkin("round1")
+        status, first = request("/api/submit", {"nickname": "同名", "text": "第一份祝福", "checkin_token": first_checkin})
+        assert status == 200, first
+        status, second = request("/api/submit", {"nickname": "同名", "text": "第二份祝福", "checkin_token": checkin("round1")})
+        assert status == 200 and first["claim_token"] != second["claim_token"], second
+        status, repeat = request("/api/submit", {"nickname": "同名", "text": "再发一份", "checkin_token": first_checkin})
+        assert status == 200 and repeat["claim_token"] == first["claim_token"]
+
+        for index in range(15):
+            status, result = request("/api/submit", {"nickname": f"观众{index}", "text": "祝福", "checkin_token": checkin("round1")})
+            assert status == 200, result
+        status, public = request("/api/state")
+        assert status == 200 and len(public["messages"]) == 14
+        assert len(app.state["claims"]) == 17
+        assert "claims" not in public and first["claim_token"] not in json.dumps(public, ensure_ascii=False)
+        assert "student_id" not in public["messages"][-1]
+
+        recovered = load_app(root / "app.py")
+        assert first["claim_token"] in recovered.state["claims"]
+        assert len(recovered.state["messages"]) == 14
+        checkin_hash = hashlib.sha256(first_checkin.encode("utf-8")).hexdigest()
+        assert recovered.round_one_checkins[(first["run_id"], checkin_hash)] == first["claim_token"]
+
+        same_round = admin("/api/admin/round", {"round": 1, "action": "start"})["state"]
+        assert same_round["round_one_run_id"] == first["run_id"]
+        assert len(same_round["messages"]) == 14
+
+        with patch.object(app.random, "choice", lambda items: items[0]):
+            draw = admin("/api/admin/draw", {})
+        assert draw["winner"]["participant_id"] == first["participant_id"]
+        assert "student_id" not in draw["winner"]
+        status, claim_status = request("/api/claim/status", {"claim_token": first["claim_token"]})
+        assert status == 200 and claim_status["claim"]["won"]
+        status, loser = request("/api/claim/status", {"claim_token": second["claim_token"]})
+        assert status == 200 and not loser["claim"]["won"]
+        status, denied = request("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})
+        assert status == 401, denied
+        verified = admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})
+        assert verified["claim"]["won"] and not verified["claim"]["redeemed"]
+        redeemed = admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "redeem"})
+        assert redeemed["claim"]["redeemed"]
+        assert admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "redeem"})["claim"]["redeemed"]
+        status, cannot_redeem = request("/api/admin/claim", {"claim_token": second["claim_token"], "action": "redeem"}, admin=True)
+        assert status == 409, cannot_redeem
+        status, public = request("/api/state")
+        assert first["claim_token"] not in json.dumps(public, ensure_ascii=False)
+
+        admin("/api/admin/round", {"round": 2, "action": "start"})
+        status, missing_identity = request("/api/submit", {"nickname": "随便", "text": "愿望", "checkin_token": checkin("round2")})
+        assert status == 400, missing_identity
+        status, wrong_identity = request("/api/submit", {"name": "随便", "student_id": "000", "text": "愿望", "checkin_token": checkin("round2")})
+        assert status == 403, wrong_identity
+        status, accepted = request("/api/submit", {"name": "宇宙番茄", "student_id": "2027000001", "text": "愿望", "checkin_token": checkin("round2")})
+        assert status == 200 and "claim_token" not in accepted, accepted
+        status, old_winner = request("/api/claim/status", {"claim_token": first["claim_token"]})
+        assert status == 200 and old_winner["claim"]["won"] and old_winner["claim"]["redeemed"]
+
+        admin("/api/admin/round", {"round": 3, "action": "start"})
+        status, missing_identity = request("/api/submit", {"nickname": "随便", "checkin_token": checkin("round3")})
+        assert status == 400, missing_identity
+        status, gift = request("/api/submit", {"name": "宇宙番茄", "student_id": "2027000001", "checkin_token": checkin("round3")})
+        assert status == 200 and "gift" in gift and "claim_token" not in gift, gift
+
+        game_tokens = []
+        for number, answer in ((1, "C"), (2, "无曰已是无曰遂真")):
+            admin("/api/admin/game", {"game": number, "action": "lobby"})
+            players = []
+            for _ in range(2):
+                status, joined = request("/api/game/join", {"game": number, "nickname": "同名", "checkin_token": checkin(f"game{number}")})
+                assert status == 200, joined
+                players.append(joined)
+            assert players[0]["player_id"] != players[1]["player_id"]
+            admin("/api/admin/game", {"game": number, "action": "start"})
+            payload = {"game": number, "player_id": players[0]["player_id"], "player_token": players[0]["player_token"],
+                       "question_index": 0, "answer": answer}
+            status, submitted = request("/api/game/answer", payload)
+            assert status == 200 and submitted["claim_token"] not in game_tokens, submitted
+            game_tokens.append(submitted["claim_token"])
+            replayed_game = load_app(root / "app.py")
+            assert replayed_game.state["claims"][submitted["claim_token"]]["participant_id"] == players[0]["player_id"]
+            assert replayed_game.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"] == submitted["claim_token"]
+            status, duplicate = request("/api/game/answer", payload)
+            assert status == 200 and duplicate["already_submitted"] and duplicate["claim_token"] == submitted["claim_token"]
+            status, recovered_claim = request("/api/game/claim", {**payload, "answer": None})
+            assert status == 200 and recovered_claim["submitted"] and recovered_claim["claim_token"] == submitted["claim_token"]
+            status, wrong_player = request("/api/game/claim", {"game": number, "player_id": players[1]["player_id"],
+                                                            "player_token": players[0]["player_token"]})
+            assert status == 403, wrong_player
+            status, public = request("/api/state")
+            assert submitted["claim_token"] not in json.dumps(public, ensure_ascii=False)
+            result = admin("/api/admin/game", {"game": number, "action": "results"})
+            winners = result["state"]["game"]["winners"]
+            assert len(winners) == 1 and winners[0]["player_id"] == players[0]["player_id"]
+            assert "student_id" not in winners[0] and submitted["claim_token"] not in json.dumps(result["state"])
+            status, personal = request("/api/claim/status", {"claim_token": submitted["claim_token"]})
+            assert status == 200 and personal["claim"]["won"]
+
+        assert len(set(game_tokens + [first["claim_token"], second["claim_token"]])) == 4
+        status, earlier_game = request("/api/claim/status", {"claim_token": game_tokens[0]})
+        assert status == 200 and earlier_game["claim"]["won"]
+        restored = load_app(root / "app.py")
+        assert restored.state["claims"][game_tokens[-1]]["won"]
+        assert restored.state["claims"][first["claim_token"]]["redeemed"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+print("Nickname, claim token, draw, game ranking, redemption, and restart checks passed")

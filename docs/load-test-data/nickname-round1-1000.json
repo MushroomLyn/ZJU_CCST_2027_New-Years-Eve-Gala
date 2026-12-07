@@ -1,0 +1,27 @@
+{
+  "users": 1000,
+  "started_at": "2026-12-07T19:47:16+0800",
+  "checkin_latency": {
+    "count": 1000,
+    "p50_ms": 164.1,
+    "p95_ms": 206.6,
+    "p99_ms": 229.3,
+    "max_ms": 277.9
+  },
+  "submit_latency": {
+    "count": 1000,
+    "p50_ms": 180.6,
+    "p95_ms": 226.8,
+    "p99_ms": 237.6,
+    "max_ms": 276.4
+  },
+  "submit_success": 1000,
+  "unique_claim_tokens": 1000,
+  "errors": {},
+  "visible_messages": 14,
+  "public_token_leaks": 0,
+  "draw_response_ms": 210.4,
+  "draw_success": true,
+  "winner_token_verified": true,
+  "finished_at": "2026-12-07T19:47:22+0800"
+}

@@ -392,7 +392,7 @@
           <div class="message-text">${escapeHtml(item.text)}</div>
         </article>`).join('') || `<div class="empty">${giftRound ? '等待第一位同学查收礼物……' : '等待第一条新年祝福……'}</div>`;
       winners.innerHTML = value.winners.map((item) => `
-        <div class="winner"><span><span class="winner-name">${escapeHtml(item.name)}</span> · ${escapeHtml(item.student_id)}</span><span class="prize">${escapeHtml(item.prize)}</span></div>`).join('') || '<div class="empty">好运正在路上</div>';
+        <div class="winner"><span><span class="winner-name">${escapeHtml(item.name)}</span>${item.student_id ? ` · ${escapeHtml(item.student_id)}` : ''}</span><span class="prize">${escapeHtml(item.prize)}</span></div>`).join('') || '<div class="empty">好运正在路上</div>';
     }
 
     function escapeHtml(value) {

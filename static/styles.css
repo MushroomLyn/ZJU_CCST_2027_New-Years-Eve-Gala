@@ -250,6 +250,15 @@ button { cursor: pointer; }
 .gift-result h2 { margin: 10px 0; color: var(--gold-bright); font-size: clamp(28px, 5vw, 44px); }
 .gift-result p { margin: 0 0 14px; color: var(--cream); }
 .gift-result strong { color: var(--gold-bright); }
+.claim-card { margin-top: 22px; padding: 22px; border: 1px solid var(--gold); border-radius: 18px; background: rgba(96, 0, 0, .82); text-align: center; }
+.claim-card[hidden] { display: none; }
+.claim-card h2 { margin: 0 0 12px; color: var(--gold-bright); font-size: 22px; }
+.claim-card code { display: block; padding: 12px; color: #ffff99; font-size: clamp(18px, 5vw, 28px); font-weight: 700; letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
+.claim-card p { margin: 10px 0; color: var(--cream); line-height: 1.5; }
+.claim-card strong { color: #ffff99; }
+.claim-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.claim-actions button { padding: 10px 16px; border: 1px solid var(--gold); border-radius: 999px; color: var(--cream); background: rgba(255, 219, 116, .12); }
+.game-claim-card { margin-bottom: 20px; }
 .info-card { padding: 26px; }
 .info-card h2 { color: var(--gold-bright); }
 .info-card ul { padding-left: 22px; line-height: 2; color: rgba(255, 248, 220, .82); }

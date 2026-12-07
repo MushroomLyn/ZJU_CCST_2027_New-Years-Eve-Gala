@@ -28,6 +28,15 @@
           <div class="message-box" id="feedback"></div>
           <div class="winner-box"><h3>获奖名单</h3><div class="winner-list" id="winner-list"></div></div>
           <div class="rule"></div>
+          <h2>领奖令牌核验</h2>
+          <p>三等奖与两轮游戏的领奖人请出示手机上的唯一令牌。重名昵称以令牌为准。</p>
+          <div class="field"><label for="claim-token-input">观众令牌</label><input id="claim-token-input" autocomplete="off" placeholder="NY-XXXX-XXXX-XXXX-XXXX"></div>
+          <div class="controls">
+            <button class="control" id="verify-claim">验证令牌</button>
+            <button class="control" id="redeem-claim" hidden>确认已领奖</button>
+          </div>
+          <div class="message-box" id="claim-feedback"></div>
+          <div class="rule"></div>
           <h2>游戏环节控制</h2>
           <div class="controls">
             <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
@@ -48,7 +57,7 @@
           <p><a id="join-link" style="color: var(--gold-bright); word-break: break-all"></a></p>
           <div class="rule"></div>
           <h2>名单导入</h2>
-          <p>每行一条，格式为：<code>姓名,学号</code></p>
+          <p>第二轮新年愿望使用学院名单。每行一条，格式为：<code>姓名,学号</code></p>
           <div class="admin-form"><textarea id="roster-input" placeholder="张三,2027000001&#10;李四,2027000002"></textarea><button class="primary" id="save-roster">保存学院名单</button></div>
           <div class="rule"></div>
           <h2>第三轮礼物池</h2>
@@ -67,6 +76,10 @@
     const feedback = document.querySelector('#feedback');
     let latest;
     let adminQrInFlight = false;
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+    }
 
     async function refreshAdminQr(scope) {
       if (adminQrInFlight) return;
@@ -98,7 +111,7 @@
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
       refreshAdminQr(gameMode ? `game${value.active_game}` : value.active_round);
       document.querySelector('#round-controls').innerHTML = [1, 2, 3].map((number) => `<button class="control ${number === value.active_round ? 'active' : ''}" data-round="${number}">切到第 ${number} 轮</button>`).join('');
-      document.querySelector('#winner-list').innerHTML = value.winners.map((item) => `<div class="winner"><span>${item.name} · ${item.student_id}</span><span class="prize">${item.prize}</span></div>`).join('') || '<div class="empty">还没有获奖者</div>';
+      document.querySelector('#winner-list').innerHTML = value.winners.map((item) => `<div class="winner"><span>${escapeHtml(item.name)}${item.student_id ? ` · ${escapeHtml(item.student_id)}` : ''}</span><span class="prize">${escapeHtml(item.prize)}</span></div>`).join('') || '<div class="empty">还没有获奖者</div>';
       document.querySelector('#game-status').innerHTML = `当前：游戏第 ${value.active_game} 轮 · ${value.game.title} · 阶段 ${value.game.phase} · 已加入 <strong>${value.game.participant_count}</strong> 人 · 当前题已提交 <strong>${value.game.submitted_count}</strong> 人 · 进度 ${Math.max(0, value.game.question_index + 1)} / ${value.game.question_count}`;
       document.querySelectorAll('[data-round]').forEach((button) => button.onclick = () => action('/api/admin/round', { round: Number(button.dataset.round), action: 'start' }));
     }
@@ -114,6 +127,24 @@
     document.querySelector('#pause').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'pause' });
     document.querySelector('#resume').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'resume' });
     document.querySelector('#draw').onclick = () => action('/api/admin/draw', {});
+    const claimFeedback = document.querySelector('#claim-feedback');
+    const redeemClaimButton = document.querySelector('#redeem-claim');
+    async function checkClaim(actionName) {
+      const claimToken = document.querySelector('#claim-token-input').value.trim().toUpperCase();
+      redeemClaimButton.hidden = true;
+      if (!claimToken) { claimFeedback.textContent = '请先输入观众令牌。'; return; }
+      try {
+        const response = await api('/api/admin/claim', {
+          method: 'POST', headers, body: JSON.stringify({ claim_token: claimToken, action: actionName }),
+        });
+        const claim = response.claim;
+        const eventName = claim.kind === 'lottery' ? '三等奖抽奖' : `游戏第 ${claim.number} 轮`;
+        claimFeedback.textContent = `${eventName} · 昵称：${claim.name} · ${claim.won ? `已获奖（${claim.prize}）` : '尚未获奖'} · ${claim.redeemed ? '已领奖' : '未领奖'}`;
+        redeemClaimButton.hidden = !claim.won || claim.redeemed;
+      } catch (error) { claimFeedback.textContent = error.message; }
+    }
+    document.querySelector('#verify-claim').onclick = () => checkClaim('verify');
+    redeemClaimButton.onclick = () => checkClaim('redeem');
     document.querySelectorAll('[data-game-lobby]').forEach((button) => button.onclick = () => {
       if (confirm(`确认开启游戏第 ${button.dataset.gameLobby} 轮扫码页？该轮此前的参与和答题记录会清空。`)) {
         action('/api/admin/game', { game: Number(button.dataset.gameLobby), action: 'lobby' });
@@ -123,7 +154,7 @@
     document.querySelector('#game-next').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'next' });
     document.querySelector('#game-results').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'results' });
     document.querySelector('#game-idle').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'idle' });
-    document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单和弹幕都会清空。')) action('/api/admin/reset', {}); };
+    document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单、观众令牌、领奖记录和弹幕都会清空。')) action('/api/admin/reset', {}); };
     document.querySelector('#save-roster').onclick = async () => {
       const roster = document.querySelector('#roster-input').value.split('\n').map((line) => line.split(',')).filter((parts) => parts.length >= 2).map(([name, student_id]) => ({ name: name.trim(), student_id: student_id.trim() }));
       await action('/api/admin/roster', { roster });

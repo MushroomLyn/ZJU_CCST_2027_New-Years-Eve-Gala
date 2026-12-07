@@ -1,0 +1,37 @@
+{
+  "users": 1000,
+  "game": 1,
+  "opened": 1000,
+  "open_errors": {},
+  "disconnects": 0,
+  "frame_errors": 0,
+  "sampled_json_errors": 0,
+  "total_events": 24000,
+  "phases": {
+    "question:0": {
+      "delivered": 0,
+      "started_at_ms": null,
+      "lag_p50_ms": null,
+      "lag_p95_ms": null,
+      "lag_max_ms": null,
+      "delivery_spread_ms": null
+    },
+    "reveal:0": {
+      "delivered": 0,
+      "started_at_ms": null,
+      "lag_p50_ms": null,
+      "lag_p95_ms": null,
+      "lag_max_ms": null,
+      "delivery_spread_ms": null
+    },
+    "question:1": {
+      "delivered": 0,
+      "started_at_ms": null,
+      "lag_p50_ms": null,
+      "lag_p95_ms": null,
+      "lag_max_ms": null,
+      "delivery_spread_ms": null
+    }
+  },
+  "timing": {}
+}

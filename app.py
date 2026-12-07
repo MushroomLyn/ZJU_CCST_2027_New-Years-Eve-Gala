@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import random
+import secrets
 import threading
 import time
 import traceback
@@ -135,6 +136,8 @@ def initial_state():
         "messages": [],
         "gift_receipts": [],
         "winners": [],
+        "claims": {},
+        "round_one_run_id": uuid.uuid4().hex,
         "games": {"1": initial_game(1), "2": initial_game(2)},
         "_game_journal_seq": 0,
         "last_event": "欢迎来到新年晚会抽奖系统",
@@ -148,6 +151,8 @@ state.setdefault("games", {"1": initial_game(1), "2": initial_game(2)})
 for game_number in (1, 2):
     state["games"].setdefault(str(game_number), initial_game(game_number))
 state.setdefault("gift_receipts", [])
+state.setdefault("claims", {})
+state.setdefault("round_one_run_id", uuid.uuid4().hex)
 state.setdefault("_game_journal_seq", 0)
 state["rounds"]["3"].update({"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1})
 state_lock = threading.RLock()
@@ -175,15 +180,27 @@ def replay_game_journal():
                 if sequence <= latest:
                     continue
                 latest = sequence
+                if event["kind"] == "blessing":
+                    if event["run_id"] == state["round_one_run_id"]:
+                        claim = event["claim"]
+                        state["claims"][claim["token"]] = claim
+                        state["messages"].append(event["message"])
+                        state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+                        state["last_event"] = f"{claim['name']} 送来了新年祝福"
+                    continue
                 game = state["games"].get(str(event["game"]))
                 if not game or game["run_id"] != event["run_id"]:
                     continue
-                student_id = event["student_id"]
+                player_id = event.get("player_id", event.get("student_id"))
                 if event["kind"] == "join":
-                    game["participants"][student_id] = event["participant"]
-                    game["answers"].setdefault(student_id, {})
+                    game["participants"][player_id] = event["participant"]
+                    game["answers"].setdefault(player_id, {})
                 elif event["kind"] == "answer":
-                    game["answers"].setdefault(student_id, {})[str(event["question_index"])] = event["record"]
+                    game["answers"].setdefault(player_id, {})[str(event["question_index"])] = event["record"]
+                    if "claim" in event:
+                        claim = event["claim"]
+                        game["participants"][player_id]["claim_token"] = claim["token"]
+                        state["claims"][claim["token"]] = claim
                 else:
                     raise ValueError(f"Unknown game journal event: {event['kind']}")
     state["_game_journal_seq"] = latest
@@ -193,15 +210,21 @@ def replay_game_journal():
 
 
 replay_game_journal()
+issued_claim_tokens = set(state["claims"])
+round_one_checkins = {
+    (claim["run_id"], claim["checkin_hash"]): token
+    for token, claim in state["claims"].items()
+    if claim.get("kind") == "lottery" and claim.get("checkin_hash")
+}
 
 
-def append_game_event(kind, number, game, student_id, **details):
+def append_journal_event(kind, **details):
     global journal_failed
 
     if journal_failed:
         raise OSError("Game journal is unavailable until restart")
     sequence = int(state["_game_journal_seq"]) + 1
-    event = {"seq": sequence, "kind": kind, "game": number, "run_id": game["run_id"], "student_id": student_id, **details}
+    event = {"seq": sequence, "kind": kind, **details}
     data = (json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     try:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -216,6 +239,20 @@ def append_game_event(kind, number, game, student_id, **details):
         journal_failed = True
         raise
     state["_game_journal_seq"] = sequence
+
+
+def append_game_event(kind, number, game, player_id, **details):
+    append_journal_event(kind, game=number, run_id=game["run_id"], player_id=player_id, **details)
+
+
+def new_claim_token():
+    alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
+    while True:
+        characters = "".join(secrets.choice(alphabet) for _ in range(16))
+        token = "NY-" + "-".join(characters[index:index + 4] for index in range(0, 16, 4))
+        if token not in issued_claim_tokens:
+            issued_claim_tokens.add(token)
+            return token
 
 
 class EventClient:
@@ -233,7 +270,7 @@ def public_state():
     with state_lock:
         result = json.loads(json.dumps({
             key: value for key, value in state.items()
-            if key not in ("games", "gift_receipts", "_game_journal_seq")
+            if key not in ("games", "gift_receipts", "claims", "_game_journal_seq")
         }, ensure_ascii=False))
         result["gift_receipt_count"] = len(state["gift_receipts"])
         result["gift_pool_count"] = len(gifts)
@@ -367,14 +404,14 @@ def valid_checkin_ticket(scope, ticket):
     return hmac.compare_digest(signature, sign_presence(payload))
 
 
-def make_player_ticket(game_number, student_id):
+def make_player_ticket(game_number, player_id):
     expires_at = int(time.time()) + 4 * 60 * 60
     nonce = uuid.uuid4().hex
-    payload = f"player:{game_number}:{student_id}:{expires_at}:{nonce}"
+    payload = f"player:{game_number}:{player_id}:{expires_at}:{nonce}"
     return f"{expires_at}.{nonce}.{sign_presence(payload)}"
 
 
-def valid_player_ticket(game_number, student_id, ticket):
+def valid_player_ticket(game_number, player_id, ticket):
     try:
         expires_at, nonce, signature = str(ticket).split(".", 2)
         expires_at = int(expires_at)
@@ -382,7 +419,7 @@ def valid_player_ticket(game_number, student_id, ticket):
         return False
     if expires_at < int(time.time()):
         return False
-    payload = f"player:{game_number}:{student_id}:{expires_at}:{nonce}"
+    payload = f"player:{game_number}:{player_id}:{expires_at}:{nonce}"
     return hmac.compare_digest(signature, sign_presence(payload))
 
 
@@ -401,8 +438,10 @@ def game_number(value):
 def rank_game_participants(number, game):
     questions = GAME_QUESTIONS[str(number)]
     ranked = []
-    for student_id, participant in game["participants"].items():
-        answers = game["answers"].get(student_id, {})
+    for player_id, participant in game["participants"].items():
+        if not participant.get("claim_token"):
+            continue
+        answers = game["answers"].get(player_id, {})
         correct_count = 0
         total_ms = 0
         for index, question in enumerate(questions):
@@ -414,13 +453,24 @@ def rank_game_participants(number, game):
                 total_ms += max(0, int(answer.get("elapsed_ms", 0)))
         ranked.append({
             "name": participant["name"],
-            "student_id": student_id,
+            "player_id": player_id,
             "correct_count": correct_count,
             "time_ms": total_ms,
             "time": f"{total_ms / 1000:.2f}s",
         })
-    ranked.sort(key=lambda item: (-item["correct_count"], item["time_ms"], item["student_id"]))
+    ranked.sort(key=lambda item: (-item["correct_count"], item["time_ms"], item["player_id"]))
     return ranked[:30]
+
+
+def claim_info(claim):
+    return {
+        "name": claim["name"],
+        "kind": claim["kind"],
+        "number": claim["number"],
+        "won": bool(claim.get("won")),
+        "prize": claim.get("prize", ""),
+        "redeemed": bool(claim.get("redeemed")),
+    }
 
 
 def schedule_game_advance(number, question_index, phase, started_at, due_at):
@@ -610,6 +660,12 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/game/answer":
             self.answer_game(body)
             return
+        if parsed.path == "/api/game/claim":
+            self.game_claim(body)
+            return
+        if parsed.path == "/api/claim/status":
+            self.claim_status(body)
+            return
         if parsed.path.startswith("/api/admin/") and not self.authorized():
             self.send_json({"error": "需要后台口令"}, HTTPStatus.UNAUTHORIZED)
             return
@@ -631,21 +687,24 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/admin/game":
             self.control_game(body)
             return
+        if parsed.path == "/api/admin/claim":
+            self.admin_claim(body)
+            return
         self.send_json({"error": "未找到接口"}, HTTPStatus.NOT_FOUND)
 
     def submit(self, body):
-        name = str(body.get("name", "")).strip()
+        name = str(body.get("nickname") or body.get("name") or "").strip()
         student_id = str(body.get("student_id", "")).strip()
         text = str(body.get("text", "")).strip()
-        if not name or not student_id:
-            self.send_json({"error": "请完整填写姓名和学号"}, HTTPStatus.BAD_REQUEST)
-            return
         with state_lock:
             current_round = state["active_round"]
+            if not name or len(name) > 24 or (current_round != 1 and not student_id):
+                self.send_json({"error": "请填写昵称" if current_round == 1 else "请完整填写姓名和学号"}, HTTPStatus.BAD_REQUEST)
+                return
             if not valid_checkin_ticket(f"round{current_round}", body.get("checkin_token", "")):
                 self.send_json({"error": "请重新扫描现场大屏二维码后参与抽奖"}, HTTPStatus.FORBIDDEN)
                 return
-            if not state["collecting"]:
+            if state["mode"] != "lottery" or not state["collecting"]:
                 self.send_json({"error": "本轮暂时停止收集，请等待主持人继续"}, HTTPStatus.CONFLICT)
                 return
             if current_round == 3:
@@ -657,23 +716,60 @@ class Handler(BaseHTTPRequestHandler):
             if len(text) > 80:
                 self.send_json({"error": "内容最多 80 个字"}, HTTPStatus.BAD_REQUEST)
                 return
-            if current_round in (1, 2) and not roster_match(name, student_id):
+            if current_round == 2 and not roster_match(name, student_id):
                 self.send_json({"error": "姓名和学号不在学院名单中，请检查后重试"}, HTTPStatus.FORBIDDEN)
                 return
             message = {
                 "id": str(uuid.uuid4()),
                 "round": current_round,
                 "name": name,
-                "student_id": student_id,
                 "text": text,
                 "created_at": int(time.time()),
             }
+            if current_round == 1:
+                checkin_hash = hashlib.sha256(str(body.get("checkin_token", "")).encode("utf-8")).hexdigest()
+                token = str(body.get("claim_token", "")).strip().upper()
+                if not token:
+                    token = round_one_checkins.get((state["round_one_run_id"], checkin_hash), "")
+                existing = state["claims"].get(token) if token else None
+                if token and (not existing or existing["kind"] != "lottery" or existing["run_id"] != state["round_one_run_id"]):
+                    self.send_json({"error": "领奖令牌与当前轮次不匹配，请检查后重试"}, HTTPStatus.FORBIDDEN)
+                    return
+                if not existing:
+                    token = new_claim_token()
+                claim = {
+                    **(existing or {}),
+                    "token": token,
+                    "kind": "lottery",
+                    "number": 1,
+                    "run_id": state["round_one_run_id"],
+                    "participant_id": existing["participant_id"] if existing else uuid.uuid4().hex,
+                    "name": name,
+                    "text": text,
+                    "issued_at": existing["issued_at"] if existing else int(time.time()),
+                    "checkin_hash": checkin_hash,
+                    "won": existing.get("won", False) if existing else False,
+                    "redeemed": existing.get("redeemed", False) if existing else False,
+                }
+                try:
+                    append_journal_event("blessing", run_id=state["round_one_run_id"], claim=claim, message=message)
+                except OSError:
+                    self.send_json({"error": "暂时无法保存祝福，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                state["claims"][token] = claim
+                round_one_checkins[(claim["run_id"], checkin_hash)] = token
+            else:
+                message["student_id"] = student_id
             state["messages"].append(message)
             state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
             state["last_event"] = f"{name} 送来了新年{state['rounds'][str(current_round)]['title']}"
-            persist()
-        emit()
-        self.send_json({"ok": True, "message": message})
+            if current_round != 1:
+                persist()
+        emit(0.25 if current_round == 1 else 0)
+        result = {"ok": True, "message": message}
+        if current_round == 1:
+            result.update({"claim_token": token, "participant_id": claim["participant_id"], "run_id": claim["run_id"]})
+        self.send_json(result)
 
     def create_checkin(self, body):
         requested_scope = str(body.get("scope", "")).strip()
@@ -703,65 +799,64 @@ class Handler(BaseHTTPRequestHandler):
 
     def join_game(self, body):
         number = game_number(body.get("game"))
-        name = str(body.get("name", "")).strip()
-        student_id = str(body.get("student_id", "")).strip()
-        if not number or not name or not student_id:
-            self.send_json({"error": "请完整填写姓名和学号"}, HTTPStatus.BAD_REQUEST)
+        name = str(body.get("nickname") or body.get("name") or "").strip()
+        if not number or not name or len(name) > 24:
+            self.send_json({"error": "请填写不超过 24 个字的昵称"}, HTTPStatus.BAD_REQUEST)
             return
         if not valid_checkin_ticket(f"game{number}", body.get("checkin_token", "")):
             self.send_json({"error": "请重新扫描现场大屏二维码后参与游戏"}, HTTPStatus.FORBIDDEN)
-            return
-        if not roster_match(name, student_id):
-            self.send_json({"error": "姓名和学号不在学院名单中，请检查后重试"}, HTTPStatus.FORBIDDEN)
             return
         with state_lock:
             game = state["games"][str(number)]
             if state["mode"] != "game" or state["active_game"] != number or game["phase"] not in ("lobby", "question"):
                 self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
                 return
+            player_id = uuid.uuid4().hex
             participant = {
                 "name": name,
-                "student_id": student_id,
+                "player_id": player_id,
                 "joined_at": int(time.time() * 1000),
             }
             try:
-                append_game_event("join", number, game, student_id, participant=participant)
+                append_game_event("join", number, game, player_id, participant=participant)
             except OSError:
                 self.send_json({"error": "暂时无法保存参与记录，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
                 return
-            game["participants"][student_id] = participant
-            game["answers"].setdefault(student_id, {})
+            game["participants"][player_id] = participant
+            game["answers"].setdefault(player_id, {})
             state["last_event"] = f"{name} 加入了游戏《{game['title']}》"
         emit(0.25)
         self.send_json({
             "ok": True,
-            "player_token": make_player_ticket(number, student_id),
+            "player_id": player_id,
+            "player_token": make_player_ticket(number, player_id),
             "game": public_state()["game"],
         })
 
     def answer_game(self, body):
         number = game_number(body.get("game"))
-        student_id = str(body.get("student_id", "")).strip()
+        player_id = str(body.get("player_id", "")).strip()
         answer = str(body.get("answer", "")).strip()
         question_index = body.get("question_index")
-        if not number or not student_id or not answer or not valid_player_ticket(number, student_id, body.get("player_token", "")):
+        if not number or not player_id or not answer or not valid_player_ticket(number, player_id, body.get("player_token", "")):
             self.send_json({"error": "答题身份已失效，请重新扫码加入"}, HTTPStatus.FORBIDDEN)
             return
         with state_lock:
             game = state["games"][str(number)]
+            participant = game["participants"].get(player_id)
+            if not participant:
+                self.send_json({"error": "请先加入游戏"}, HTTPStatus.FORBIDDEN)
+                return
+            key = str(question_index)
+            answers = game["answers"].setdefault(player_id, {})
+            if key in answers:
+                self.send_json({"ok": True, "already_submitted": True, "claim_token": participant.get("claim_token", "")})
+                return
             if state["mode"] != "game" or state["active_game"] != number or game["phase"] != "question":
                 self.send_json({"error": "当前没有正在作答的题目"}, HTTPStatus.CONFLICT)
                 return
             if question_index != game["question_index"]:
                 self.send_json({"error": "题目已经切换，请查看当前题目"}, HTTPStatus.CONFLICT)
-                return
-            if student_id not in game["participants"]:
-                self.send_json({"error": "请先加入游戏"}, HTTPStatus.FORBIDDEN)
-                return
-            key = str(question_index)
-            answers = game["answers"].setdefault(student_id, {})
-            if key in answers:
-                self.send_json({"ok": True, "already_submitted": True})
                 return
             question = GAME_QUESTIONS[str(number)][question_index]
             elapsed_ms = max(0, int(time.time() * 1000) - int(game["question_started_at"]))
@@ -776,15 +871,51 @@ class Handler(BaseHTTPRequestHandler):
                 "elapsed_ms": elapsed_ms,
                 "submitted_at": int(time.time() * 1000),
             }
+            token = participant.get("claim_token") or new_claim_token()
+            claim = None
+            if "claim_token" not in participant:
+                claim = {
+                    "token": token,
+                    "kind": "game",
+                    "number": number,
+                    "run_id": game["run_id"],
+                    "participant_id": player_id,
+                    "name": participant["name"],
+                    "issued_at": int(time.time()),
+                    "won": False,
+                    "redeemed": False,
+                }
             try:
-                append_game_event("answer", number, game, student_id, question_index=question_index, record=record)
+                details = {"question_index": question_index, "record": record}
+                if claim:
+                    details["claim"] = claim
+                append_game_event("answer", number, game, player_id, **details)
             except OSError:
                 self.send_json({"error": "暂时无法保存答案，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
                 return
             answers[key] = record
+            if claim:
+                participant["claim_token"] = token
+                state["claims"][token] = claim
             game["submitted_count"] += 1
         emit(0.25)
-        self.send_json({"ok": True})
+        self.send_json({"ok": True, "claim_token": token, "run_id": game["run_id"]})
+
+    def game_claim(self, body):
+        number = game_number(body.get("game"))
+        player_id = str(body.get("player_id", "")).strip()
+        if not number or not player_id or not valid_player_ticket(number, player_id, body.get("player_token", "")):
+            self.send_json({"error": "答题身份已失效"}, HTTPStatus.FORBIDDEN)
+            return
+        with state_lock:
+            claim = next((item for item in state["claims"].values()
+                          if item["kind"] == "game" and item["number"] == number and item["participant_id"] == player_id), None)
+            game = state["games"][str(number)]
+            submitted = bool(claim and claim["run_id"] == game["run_id"]
+                             and str(body.get("question_index")) in game["answers"].get(player_id, {}))
+            self.send_json({"ok": True, "claim_token": claim["token"] if claim else "",
+                            "run_id": claim["run_id"] if claim else "", "name": claim["name"] if claim else "",
+                            "submitted": submitted})
 
     def control_game(self, body):
         number = game_number(body.get("game"))
@@ -820,6 +951,14 @@ class Handler(BaseHTTPRequestHandler):
                 schedule_args = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + int(question.get("duration", 30)) * 1000)
             elif action == "results":
                 game["winners"] = rank_game_participants(number, game)
+                for claim in state["claims"].values():
+                    if claim["kind"] == "game" and claim["number"] == number and claim["run_id"] == game["run_id"]:
+                        claim["won"] = False
+                        claim.pop("prize", None)
+                for winner in game["winners"]:
+                    token = game["participants"][winner["player_id"]]["claim_token"]
+                    state["claims"][token]["won"] = True
+                    state["claims"][token]["prize"] = "游戏胜利"
                 game["phase"] = "results"
                 state["last_event"] = f"《{game['title']}》公布胜利名单"
             persist()
@@ -862,6 +1001,36 @@ class Handler(BaseHTTPRequestHandler):
         emit()
         self.send_json({"ok": True, "gift": gift, "message": receipt})
 
+    def claim_status(self, body):
+        token = str(body.get("claim_token", "")).strip().upper()
+        with state_lock:
+            claim = state["claims"].get(token)
+            if not claim:
+                self.send_json({"error": "未找到这个领奖令牌"}, HTTPStatus.NOT_FOUND)
+                return
+            self.send_json({"ok": True, "claim": claim_info(claim)})
+
+    def admin_claim(self, body):
+        token = str(body.get("claim_token", "")).strip().upper()
+        action = str(body.get("action", "verify"))
+        if action not in ("verify", "redeem"):
+            self.send_json({"error": "领奖操作不合法"}, HTTPStatus.BAD_REQUEST)
+            return
+        with state_lock:
+            claim = state["claims"].get(token)
+            if not claim:
+                self.send_json({"error": "未找到这个领奖令牌"}, HTTPStatus.NOT_FOUND)
+                return
+            if action == "redeem":
+                if not claim.get("won"):
+                    self.send_json({"error": "该令牌尚未中奖或获得游戏胜利"}, HTTPStatus.CONFLICT)
+                    return
+                if not claim.get("redeemed"):
+                    claim["redeemed"] = True
+                    claim["redeemed_at"] = int(time.time())
+                    persist()
+            self.send_json({"ok": True, "claim": claim_info(claim)})
+
     def change_round(self, body):
         new_round = round_number(body.get("round"))
         action = body.get("action", "start")
@@ -869,11 +1038,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "轮次或操作不合法"}, HTTPStatus.BAD_REQUEST)
             return
         with state_lock:
+            same_open_first_round = (action == "start" and new_round == 1 and state["mode"] == "lottery"
+                                     and state["active_round"] == 1 and state["collecting"])
             state["mode"] = "lottery"
             state["active_round"] = new_round
             state["collecting"] = action != "pause"
             if action == "start":
-                state["messages"] = []
+                if not same_open_first_round:
+                    state["messages"] = []
+                if new_round == 1 and not same_open_first_round:
+                    state["round_one_run_id"] = uuid.uuid4().hex
                 if new_round == 3:
                     state["gift_receipts"] = []
                 state["last_event"] = f"第 {new_round} 轮开始：{state['rounds'][str(new_round)]['title']}"
@@ -895,32 +1069,46 @@ class Handler(BaseHTTPRequestHandler):
             if round_state["drawn"] >= round_state["max_winners"]:
                 self.send_json({"error": "本轮抽奖名额已用完"}, HTTPStatus.CONFLICT)
                 return
-            previous = {
-                item["student_id"]
-                for item in state["winners"]
-                if item["round"] == current_round
-            }
-            entries = state["gift_receipts"] if current_round == 3 else state["messages"]
-            eligible = [
-                item for item in entries
-                if item["round"] == current_round and item["student_id"] not in previous
-            ]
+            if current_round == 1:
+                eligible = [
+                    item for item in state["claims"].values()
+                    if item["kind"] == "lottery" and item["run_id"] == state["round_one_run_id"] and not item.get("won")
+                ]
+            else:
+                previous = {
+                    item["student_id"]
+                    for item in state["winners"]
+                    if item["round"] == current_round
+                }
+                entries = state["gift_receipts"] if current_round == 3 else state["messages"]
+                eligible = [
+                    item for item in entries
+                    if item["round"] == current_round and item["student_id"] not in previous
+                ]
             if not eligible:
                 self.send_json({"error": "本轮还没有可抽取的参与者"}, HTTPStatus.CONFLICT)
                 return
-            by_student = {}
-            for item in eligible:
-                by_student[item["student_id"]] = item
-            winner = random.choice(list(by_student.values()))
+            if current_round == 1:
+                winner = random.choice(eligible)
+            else:
+                by_student = {}
+                for item in eligible:
+                    by_student[item["student_id"]] = item
+                winner = random.choice(list(by_student.values()))
             record = {
                 "id": str(uuid.uuid4()),
                 "round": current_round,
                 "prize": round_state["prize"],
                 "name": winner["name"],
-                "student_id": winner["student_id"],
                 "text": winner["text"],
                 "created_at": int(time.time()),
             }
+            if current_round == 1:
+                record["participant_id"] = winner["participant_id"]
+                winner["won"] = True
+                winner["prize"] = round_state["prize"]
+            else:
+                record["student_id"] = winner["student_id"]
             state["winners"].append(record)
             round_state["drawn"] += 1
             state["collecting"] = False
