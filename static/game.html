@@ -165,7 +165,9 @@
     document.querySelector('#answer-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const selected = document.querySelector('input[name="answer-option"]:checked');
-      const answer = selected ? selected.value : document.querySelector('#answer-text').value.trim();
+      const answer = document.querySelector('#answer-options').hidden
+        ? document.querySelector('#answer-text').value.trim()
+        : (selected ? selected.value : '');
       if (!answer) {
         messageBox.textContent = '请先填写或选择答案。';
         return;

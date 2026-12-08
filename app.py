@@ -92,16 +92,16 @@ GAME_QUESTIONS = {
         {"prompt": "图片中的建筑叫什么？", "image": "/assets/game-starlight.jpeg", "options": ["熠熠生辉灯", "求是塔", "求是灯", "灿若星辰灯"], "answer": "D", "duration": 30},
     ],
     "2": [
-        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "answer": "无曰已是无曰遂真", "max_length": 8, "duration": 30},
-        {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "answer": "给我再去相信的勇气", "max_length": 9, "duration": 30},
-        {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "answer": "你勤劳生活美你健康春常在", "max_length": 12, "duration": 30},
-        {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "answer": "礼多人不怪", "max_length": 5, "duration": 30},
-        {"prompt": "朋友一生一起走 那些日子不再有", "song": "周华健《朋友》", "answer": "一句话一辈子", "max_length": 6, "duration": 30},
-        {"prompt": "我终于看到 所有梦想都开花", "song": "张韶涵《隐形的翅膀》", "answer": "追逐的年轻", "max_length": 5, "duration": 30},
-        {"prompt": "这舞台的中央 有我才闪亮 有我才能发着光 跟着我左手右手一个慢动作", "song": "TFBOYS《青春修炼手册》", "answer": "右手左手慢动作重播", "max_length": 9, "duration": 30},
-        {"prompt": "我的心一直温习说服自己 最怕你忽然说要放弃 爱真的需要勇气", "song": "梁静茹《勇气》", "answer": "来面对流言蜚语", "max_length": 7, "duration": 30},
-        {"prompt": "最初的梦想 紧握在手上 最想要去的地方 怎么能在半路就返航 最初的梦想", "song": "范玮琪《最初的梦想》", "answer": "绝对会到达", "max_length": 5, "duration": 30},
-        {"prompt": "随风奔跑自由是方向 追逐雷和闪电的力量 把浩瀚的海洋装进我胸膛", "song": "羽泉、黄征《奔跑》", "answer": "即使再小的帆也能远航", "max_length": 10, "duration": 30},
+        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "options": ["无曰一是 无曰随真", "无曰已是 无曰随真", "无曰一是 无曰遂真", "无曰已是 无曰遂真"], "answer": "D", "duration": 30},
+        {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "options": ["给我再去相信的勇气", "给我再去拥抱的勇气", "给我愿意相信的勇气", "给我再去奔跑的勇气"], "answer": "A", "duration": 30},
+        {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "options": ["你健康生活美你勤劳都常在", "你勤劳生活好你健康都常在", "你勤劳生活美你健康春常在", "你勤劳生活美你健康都常在"], "answer": "C", "duration": 30},
+        {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "options": ["礼多人不来", "礼多人不怪", "礼多你不怪", "礼多人喝彩"], "answer": "B", "duration": 30},
+        {"prompt": "朋友一生一起走 那些日子不再有", "song": "周华健《朋友》", "options": ["一首歌一辈子", "一杯酒一辈子", "一句话一辈子", "一句话一首歌"], "answer": "C", "duration": 30},
+        {"prompt": "我终于看到 所有梦想都开花", "song": "张韶涵《隐形的翅膀》", "options": ["哪里会有梦就飞多远吧", "追逐的年轻歌声多美妙", "追逐的年轻歌声多嘹亮", "哪里会有风就飞多远吧"], "answer": "C", "duration": 30},
+        {"prompt": "这舞台的中央 有我才闪亮 有我才能发着光 跟着我左手右手一个慢动作", "song": "TFBOYS《青春修炼手册》", "options": ["右手左手慢动作重播", "左手右手慢动作重播", "右手左手慢动作重做", "左手右手慢动作重做"], "answer": "A", "duration": 30},
+        {"prompt": "我的心一直温习说服自己 最怕你忽然说要放弃 爱真的需要勇气", "song": "梁静茹《勇气》", "options": ["来战胜流言蜚语", "来面对流言蜚语", "来战胜一切非议", "来面对一切非议"], "answer": "B", "duration": 30},
+        {"prompt": "最初的梦想 紧握在手上 最想要去的地方 怎么能在半路就返航 最初的梦想", "song": "范玮琪《最初的梦想》", "options": ["绝对要到达", "绝对可以到达", "绝对能到达", "绝对会到达"], "answer": "D", "duration": 30},
+        {"prompt": "随风奔跑自由是方向， 追逐雷和闪电的力量。 把浩瀚的海洋装进我胸膛", "song": "羽泉、黄征《奔跑》", "options": ["即使再小的帆也能远航", "即使小小的帆也能远航", "即使再小的我也能远航", "即使再小的梦也能远航"], "answer": "A", "duration": 30},
     ],
 }
 
@@ -882,6 +882,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "题目已经切换，请查看当前题目"}, HTTPStatus.CONFLICT)
                 return
             question = GAME_QUESTIONS[str(number)][question_index]
+            if number == 2 and question.get("options"):
+                answer = answer.upper()
+                if answer not in ("A", "B", "C", "D"):
+                    self.send_json({"error": "请选择 A、B、C 或 D 选项"}, HTTPStatus.BAD_REQUEST)
+                    return
             elapsed_ms = max(0, int(time.time() * 1000) - int(game["question_started_at"]))
             grace_seconds = 0 if number == 1 else 3
             if elapsed_ms > (int(question.get("duration", 30)) + grace_seconds) * 1000:

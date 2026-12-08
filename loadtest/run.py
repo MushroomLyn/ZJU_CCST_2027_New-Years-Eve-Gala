@@ -223,7 +223,7 @@ async def run(args):
         claim_tokens = []
         answer_semaphore = asyncio.Semaphore(400)
         answer_items = sorted(joined.items())
-        correct_answer = "C" if args.game == 1 else "无曰已是无曰遂真"
+        correct_answer = "C" if args.game == 1 else "D"
 
         async def answer_one(position, index, credentials):
             nonlocal answer_success

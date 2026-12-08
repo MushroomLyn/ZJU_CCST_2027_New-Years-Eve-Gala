@@ -125,7 +125,11 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert status == 200 and "gift" in gift and "claim_token" not in gift, gift
 
         game_tokens = []
-        for number, answer in ((1, "C"), (2, "无曰已是无曰遂真")):
+        lyric_questions = app.GAME_QUESTIONS["2"]
+        assert len(lyric_questions) == 10
+        assert all(len(question["options"]) == 4 and question["answer"] in "ABCD"
+                   and "max_length" not in question for question in lyric_questions)
+        for number, answer in ((1, "C"), (2, "D")):
             admin("/api/admin/game", {"game": number, "action": "lobby"})
             players = []
             for _ in range(2):
@@ -136,8 +140,21 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             admin("/api/admin/game", {"game": number, "action": "start"})
             payload = {"game": number, "player_id": players[0]["player_id"], "player_token": players[0]["player_token"],
                        "question_index": 0, "answer": answer}
+            if number == 2:
+                status, question_state = request("/api/state")
+                assert status == 200 and len(question_state["game"]["question"]["options"]) == 4
+                assert "answer" not in question_state["game"]["question"]
+                status, invalid_choice = request("/api/game/answer", {**payload, "answer": "无曰已是无曰遂真"})
+                assert status == 400, invalid_choice
             status, submitted = request("/api/game/answer", payload)
             assert status == 200 and submitted["claim_token"] not in game_tokens, submitted
+            assert app.state["games"][str(number)]["answers"][players[0]["player_id"]]["0"]["correct"]
+            if number == 2:
+                with app.state_lock:
+                    app.state["games"]["2"]["phase"] = "reveal"
+                    revealed = app.public_state()["game"]["question"]
+                    app.state["games"]["2"]["phase"] = "question"
+                assert revealed["answer"] == "D" and revealed["options"][3] == "无曰已是 无曰遂真"
             game_tokens.append(submitted["claim_token"])
             replayed_game = load_app(root / "app.py")
             assert replayed_game.state["claims"][submitted["claim_token"]]["participant_id"] == players[0]["player_id"]
