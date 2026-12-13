@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 后台控制台</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/qrcode.js" defer></script>
+  <script src="/common.js" defer></script>
 </head>
 <body class="admin-terminal">
   <main class="page">
@@ -54,9 +56,8 @@
       <div class="footer">管理员页面 · 请妥善保管后台口令</div>
     </div>
   </main>
-  <script src="/qrcode.js"></script>
-  <script src="/common.js"></script>
   <script>
+    document.addEventListener('DOMContentLoaded', () => {
     const token = localStorage.getItem('ny_admin_token') || prompt('请输入后台口令');
     if (token) localStorage.setItem('ny_admin_token', token);
     const headers = { 'X-Admin-Token': token || '' };
@@ -138,6 +139,7 @@
     subscribe(render);
     fetchState().then((value) => { render(value); startEvents(); });
     setInterval(() => { if (latest) refreshAdminQr(latest.mode === 'game' ? `game${latest.active_game}` : latest.active_round); }, 15000);
+    });
   </script>
 </body>
 </html>

@@ -6,6 +6,8 @@
   <title>计算机学院新年晚会 · 抽奖大屏</title>
   <link rel="preload" as="image" href="/assets/lottery-round1-v2-4k.webp">
   <link rel="stylesheet" href="/styles.css">
+  <script src="/qrcode.js" defer></script>
+  <script src="/common.js" defer></script>
 </head>
 <body class="screen-loading">
   <main class="round-one-stage" id="round-one-stage" hidden>
@@ -112,9 +114,8 @@
       <div class="footer" id="screen-footer">最新祝福从下方进入 · 屏幕容量有限时按 FIFO 滚动展示</div>
     </div>
   </main>
-  <script src="/qrcode.js"></script>
-  <script src="/common.js"></script>
   <script>
+    document.addEventListener('DOMContentLoaded', () => {
     const roundTitle = document.querySelector('#round-title');
     const roundPrize = document.querySelector('#round-prize');
     const messages = document.querySelector('#messages');
@@ -414,6 +415,7 @@
       if (state.value.mode === 'game') refreshGameQr(state.value.active_game, true);
       else if (state.value.collecting) refreshDynamicQr(state.value.active_round, true);
     }, 15000);
+    });
   </script>
 </body>
 </html>
