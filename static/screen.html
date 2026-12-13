@@ -6,6 +6,10 @@
   <title>计算机学院新年晚会 · 抽奖大屏</title>
   <link rel="preload" as="image" href="/assets/lottery-round1-v2-4k.webp">
   <link rel="prefetch" as="image" href="/assets/lottery-winners-v2-4k.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round1-lobby-v2.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round1-results-v2.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round2-lobby-v2.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round2-results-v2.webp">
   <link rel="stylesheet" href="/styles.css">
   <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
@@ -230,6 +234,9 @@
       const isReveal = game.phase === 'reveal';
       const isFinished = game.phase === 'finished';
       const isResults = game.phase === 'results';
+      gameScreenStage.classList.toggle('game-round-1', game.number === 1);
+      gameScreenStage.classList.toggle('game-round-2', game.number === 2);
+      gameScreenStage.classList.toggle('lobby-mode', !isQuestion && !isFinished && !isResults);
       gameScreenStage.classList.toggle('question-mode', Boolean(isQuestion));
       gameLobby.hidden = isQuestion || isFinished || isResults;
       gameQuestionScreen.hidden = !isQuestion;
