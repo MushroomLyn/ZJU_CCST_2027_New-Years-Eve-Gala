@@ -14,8 +14,8 @@
     </header>
 
     <section class="game-phone-card" id="identity-card">
-      <h2>加入现场游戏</h2>
-      <p>扫描现场二维码后填写昵称即可加入，无需填写姓名和学号。首次交卷成功会获得专属领奖令牌，请保存。前 30 名按答对题数优先、同分用时较短优先排名；漏答按该题完整时长计时。</p>
+      <h2 id="identity-title">加入现场游戏</h2>
+      <p id="identity-intro">扫描现场二维码后填写昵称即可加入，无需填写姓名和学号。首次交卷成功会获得专属领奖令牌，请保存。前 30 名按答对题数优先、同分用时较短优先排名；漏答按该题完整时长计时。</p>
       <form id="identity-form">
         <div class="field"><label for="name">昵称</label><input id="name" required maxlength="24" autocomplete="off" placeholder="请输入你的昵称"></div>
         <button class="primary" id="join-button" type="submit" disabled>正在验证现场二维码……</button>
@@ -91,6 +91,7 @@
     let answeredQuestionIndex = Number(localStorage.getItem(`${playerKey}_answered`) || -1);
     let countdownTimer;
 
+    const gameHeader = document.querySelector('.game-phone-header');
     const identityCard = document.querySelector('#identity-card');
     const waitCard = document.querySelector('#wait-card');
     const questionCard = document.querySelector('#question-card');
@@ -100,7 +101,17 @@
     const messageBox = document.querySelector('#message-box');
     const receiptCard = claimCard(document.querySelector('#claim-card'));
 
+    if (requestedGame === 2) {
+      document.querySelector('#identity-title').hidden = true;
+      document.querySelector('#identity-intro').textContent = '欢迎加入歌词接龙游戏，请在下方填写你的昵称：';
+    }
+    showIdentity(true);
     document.querySelector('#name').value = localStorage.getItem('ny_player_nickname') || '';
+
+    function showIdentity(visible) {
+      identityCard.hidden = !visible;
+      gameHeader.hidden = visible && requestedGame === 2;
+    }
 
     async function establishCheckin() {
       if (!presenceToken) {
@@ -208,7 +219,7 @@
     function showWaiting(title, text) {
       document.body.classList.remove('game-question-mode');
       document.querySelector('#phone-timer').hidden = true;
-      identityCard.hidden = true;
+      showIdentity(false);
       questionCard.hidden = true;
       resultCard.hidden = true;
       waitCard.hidden = false;
@@ -237,7 +248,7 @@
         showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
         return;
       }
-      identityCard.hidden = true;
+      showIdentity(false);
       waitCard.hidden = true;
       resultCard.hidden = true;
       questionCard.hidden = false;
@@ -296,7 +307,7 @@
     function renderReveal(game) {
       const question = game.question;
       currentQuestionIndex = game.question_index;
-      identityCard.hidden = true;
+      showIdentity(false);
       waitCard.hidden = true;
       resultCard.hidden = true;
       questionCard.hidden = false;
@@ -345,7 +356,7 @@
         localStorage.removeItem(`${playerKey}_player_id`);
         localStorage.removeItem(`${playerKey}_run`);
         localStorage.removeItem(`${playerKey}_answered`);
-        identityCard.hidden = false;
+        showIdentity(true);
         document.querySelector('#phone-timer').hidden = true;
         waitCard.hidden = true;
         questionCard.hidden = true;
@@ -363,7 +374,8 @@
       if (game.phase === 'question' && game.question) renderQuestion(game);
       else if (game.phase === 'reveal' && game.question) renderReveal(game);
       else if (game.phase === 'results') {
-        identityCard.hidden = true; waitCard.hidden = true; questionCard.hidden = true; resultCard.hidden = false; document.querySelector('#phone-timer').hidden = true;
+        showIdentity(false);
+        waitCard.hidden = true; questionCard.hidden = true; resultCard.hidden = false; document.querySelector('#phone-timer').hidden = true;
         const winner = game.winners.some((item) => item.player_id === (currentReceipt?.participantId || playerId));
         document.querySelector('#personal-result').textContent = winner ? '恭喜你获得本轮游戏胜利！请出示领奖令牌。' : '本轮未获胜，感谢参与！';
         if (currentReceipt) receiptCard.status(winner ? '你已获得游戏胜利，请出示令牌领奖。' : '本轮未获胜。');
