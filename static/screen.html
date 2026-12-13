@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>计算机学院新年晚会 · 抽奖大屏</title>
   <link rel="preload" as="image" href="/assets/lottery-round1-v2-4k.webp">
+  <link rel="prefetch" as="image" href="/assets/lottery-winners-v2-4k.webp">
   <link rel="stylesheet" href="/styles.css">
   <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
@@ -26,7 +27,7 @@
         </div>
       </section>
       <section class="round-one-winner-panel" id="round-one-winner-panel" hidden>
-        <h1>恭喜以下同学获得<span id="round-designed-prize">三等奖</span> <span>(｡・ω・｡)ﾉ</span></h1>
+        <h1>恭喜以下同学获得<span id="round-designed-prize">三等奖</span> <span id="round-winner-caption">(｡・ω・｡)ﾉ</span></h1>
         <div class="round-one-winner-list" id="round-one-winner-list"></div>
       </section>
       <section class="round-three-winner-panel" id="round-three-winner-panel" hidden>
@@ -347,6 +348,7 @@
       const thirdRoundWinnerMode = winnerMode && giftRound;
 
       roundOneStage.classList.toggle('blessing-mode', roundNumber === 1 && !winnerMode);
+      roundOneStage.classList.toggle('batch-winner-mode', roundNumber === 1 && winnerMode);
       roundOneStage.classList.toggle('winner-mode', winnerMode);
       roundOneStage.classList.toggle('third-round-winner-mode', thirdRoundWinnerMode);
       roundOneJoin.hidden = winnerMode;
@@ -359,7 +361,15 @@
       roundOneQr.alt = giftRound ? '扫描二维码查收神秘新年道具' : (wishRound ? '扫描二维码许下新年愿望' : '扫描二维码送上新年祝福');
       refreshDynamicQr(roundNumber);
       renderRoundOneFeed(roundMessages);
-      roundOneWinnerList.innerHTML = roundWinners.map((item) => `
+      const displayWinners = roundNumber === 1 ? roundWinners.filter((item) => item.batch === round.batches_drawn) : roundWinners;
+      document.querySelector('#round-winner-caption').textContent = roundNumber === 1
+        ? `第 ${round.batches_drawn} 批 · ${displayWinners.length} 人` : '(｡・ω・｡)ﾉ';
+      roundOneWinnerPanel.dataset.batchSize = String(displayWinners.length);
+      roundOneWinnerList.innerHTML = displayWinners.map((item) => roundNumber === 1 ? `
+        <div class="batch-winner">
+          <strong title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</strong>
+          <span>${escapeHtml(item.masked_token)}</span>
+        </div>` : `
         <div class="round-one-winner">
           <div class="round-one-winner-main">
             <strong>${escapeHtml(item.name)}：</strong>

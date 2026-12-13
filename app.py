@@ -31,6 +31,7 @@ MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_ANSWER_REVEAL_SECONDS = 10
+LOTTERY_BATCH_SIZES = (30, 20)
 
 
 def read_json(path, fallback):
@@ -129,7 +130,7 @@ def initial_state():
         "active_game": 1,
         "collecting": True,
         "rounds": {
-            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": 3, "drawn": 0, "show_results": False},
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0},
             "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
             "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
         },
@@ -238,10 +239,14 @@ def restore_round_one_winners():
                 continue
             winner["run_id"] = run_id
             winner["masked_token"] = mask_claim_token(token)
+            winner.setdefault("batch", 1)
         winners.append(winner)
     state["winners"] = winners
     first = state["rounds"]["1"]
     first["drawn"] = sum(item["round"] == 1 for item in winners)
+    first["batch_sizes"] = list(LOTTERY_BATCH_SIZES)
+    first["max_winners"] = sum(LOTTERY_BATCH_SIZES)
+    first["batches_drawn"] = max((item["batch"] for item in winners if item["round"] == 1), default=0)
     first["show_results"] = first["drawn"] > 0 and not state["collecting"] and first.get("show_results", True)
 
 
@@ -729,7 +734,7 @@ class Handler(BaseHTTPRequestHandler):
             self.change_round(body)
             return
         if parsed.path == "/api/admin/draw":
-            self.draw_winner()
+            self.draw_winner(body)
             return
         if parsed.path == "/api/admin/roster":
             self.update_roster(body)
@@ -1113,6 +1118,7 @@ class Handler(BaseHTTPRequestHandler):
                     state["round_one_run_id"] = uuid.uuid4().hex
                     state["winners"] = [item for item in state["winners"] if item["round"] != 1]
                     state["rounds"]["1"]["drawn"] = 0
+                    state["rounds"]["1"]["batches_drawn"] = 0
                     round_one_checkins.clear()
                 if new_round == 3:
                     state["gift_receipts"] = []
@@ -1125,42 +1131,87 @@ class Handler(BaseHTTPRequestHandler):
         emit()
         self.send_json({"ok": True, "state": public_state()})
 
-    def draw_winner(self):
+    def draw_lottery_batch(self, body):
+        # Called with state_lock held so concurrent requests cannot draw the same batch.
+        round_state = state["rounds"]["1"]
+        batch = round_state["batches_drawn"] + 1
+        if batch > len(LOTTERY_BATCH_SIZES):
+            self.send_json({"error": "两批抽奖均已完成，共 50 个名额"}, HTTPStatus.CONFLICT)
+            return
+        if body.get("run_id") != state["round_one_run_id"] or body.get("batch") != batch:
+            self.send_json({"error": "抽奖场次或批次已更新，请刷新后台后重试"}, HTTPStatus.CONFLICT)
+            return
+        eligible = [
+            item for item in state["claims"].values()
+            if item["kind"] == "lottery" and item["run_id"] == state["round_one_run_id"] and not item.get("won")
+        ]
+        count = LOTTERY_BATCH_SIZES[batch - 1]
+        if len(eligible) < count:
+            self.send_json({"error": f"第 {batch} 批需要 {count} 位未中奖参与者，当前只有 {len(eligible)} 位，请继续收集祝福"}, HTTPStatus.CONFLICT)
+            return
+        selected = random.sample(eligible, count)
+        records = [{
+            "id": str(uuid.uuid4()), "round": 1, "batch": batch,
+            "run_id": state["round_one_run_id"], "prize": round_state["prize"],
+            "participant_id": winner["participant_id"], "name": winner["name"], "text": winner["text"],
+            "masked_token": mask_claim_token(winner["token"]), "created_at": int(time.time()),
+        } for winner in selected]
+        previous_claims = [winner.copy() for winner in selected]
+        previous_round = round_state.copy()
+        previous_collecting, previous_event = state["collecting"], state["last_event"]
+        for winner in selected:
+            winner["won"] = True
+            winner["prize"] = round_state["prize"]
+            winner["batch"] = batch
+        state["winners"].extend(records)
+        round_state["drawn"] += count
+        round_state["batches_drawn"] = batch
+        round_state["show_results"] = True
+        state["collecting"] = False
+        state["last_event"] = f"三等奖第 {batch} 批已抽出 {count} 位中奖观众"
+        try:
+            persist()
+        except OSError:
+            del state["winners"][-count:]
+            round_state.clear()
+            round_state.update(previous_round)
+            state["collecting"], state["last_event"] = previous_collecting, previous_event
+            for winner, previous in zip(selected, previous_claims):
+                winner.clear()
+                winner.update(previous)
+            self.send_json({"error": "开奖结果保存失败，请重试本批开奖"}, HTTPStatus.SERVICE_UNAVAILABLE)
+            return
+        emit()
+        self.send_json({"ok": True, "winners": records, "batch": batch, "state": public_state()})
+
+    def draw_winner(self, body):
         with state_lock:
             if state.get("mode") != "lottery":
                 self.send_json({"error": "当前正在进行游戏环节，请先切回抽奖轮次"}, HTTPStatus.CONFLICT)
                 return
             current_round = state["active_round"]
+            if current_round == 1:
+                self.draw_lottery_batch(body)
+                return
             round_state = state["rounds"][str(current_round)]
             if round_state["drawn"] >= round_state["max_winners"]:
                 self.send_json({"error": "本轮抽奖名额已用完"}, HTTPStatus.CONFLICT)
                 return
-            if current_round == 1:
-                eligible = [
-                    item for item in state["claims"].values()
-                    if item["kind"] == "lottery" and item["run_id"] == state["round_one_run_id"] and not item.get("won")
-                ]
-            else:
-                previous = {
-                    item["student_id"]
-                    for item in state["winners"]
-                    if item["round"] == current_round
-                }
-                entries = state["gift_receipts"] if current_round == 3 else state["messages"]
-                eligible = [
-                    item for item in entries
-                    if item["round"] == current_round and item["student_id"] not in previous
-                ]
+            previous = {
+                item["student_id"] for item in state["winners"] if item["round"] == current_round
+            }
+            entries = state["gift_receipts"] if current_round == 3 else state["messages"]
+            eligible = [
+                item for item in entries
+                if item["round"] == current_round and item["student_id"] not in previous
+            ]
             if not eligible:
                 self.send_json({"error": "本轮还没有可抽取的参与者"}, HTTPStatus.CONFLICT)
                 return
-            if current_round == 1:
-                winner = random.choice(eligible)
-            else:
-                by_student = {}
-                for item in eligible:
-                    by_student[item["student_id"]] = item
-                winner = random.choice(list(by_student.values()))
+            by_student = {}
+            for item in eligible:
+                by_student[item["student_id"]] = item
+            winner = random.choice(list(by_student.values()))
             record = {
                 "id": str(uuid.uuid4()),
                 "round": current_round,
@@ -1169,15 +1220,7 @@ class Handler(BaseHTTPRequestHandler):
                 "text": winner["text"],
                 "created_at": int(time.time()),
             }
-            if current_round == 1:
-                record["run_id"] = state["round_one_run_id"]
-                record["participant_id"] = winner["participant_id"]
-                record["masked_token"] = mask_claim_token(winner["token"])
-                round_state["show_results"] = True
-                winner["won"] = True
-                winner["prize"] = round_state["prize"]
-            else:
-                record["student_id"] = winner["student_id"]
+            record["student_id"] = winner["student_id"]
             state["winners"].append(record)
             round_state["drawn"] += 1
             state["collecting"] = False

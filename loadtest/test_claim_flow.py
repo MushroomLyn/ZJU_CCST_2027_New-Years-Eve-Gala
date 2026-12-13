@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 from http.server import ThreadingHTTPServer
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -32,6 +33,8 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
     shutil.copy2(APP.parent / "static" / "screen.html", root / "static")
     (root / "data").mkdir()
     app = load_app(root / "app.py")
+    # Small batches keep the existing identity and recovery scenarios concise.
+    app.LOTTERY_BATCH_SIZES = (1, 1)
     app.persist()
     app.Handler.log_message = lambda self, fmt, *args: None
     server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
@@ -56,8 +59,12 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         return result["checkin_token"]
 
     def admin(path, body):
+        if path == "/api/admin/draw":
+            body = {"batch": app.state["rounds"]["1"]["batches_drawn"] + 1, "run_id": app.state["round_one_run_id"], **body}
         status, result = request(path, body, admin=True)
         assert status == 200, result
+        if result.get("winners"):
+            result["winner"] = result["winners"][0]
         return result
 
     try:
@@ -101,7 +108,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert same_round["round_one_run_id"] == first["run_id"]
         assert len(same_round["messages"]) == 14
 
-        with patch.object(app.random, "choice", lambda items: items[0]):
+        with patch.object(app.random, "sample", lambda items, count: items[:count]):
             draw = admin("/api/admin/draw", {})
         assert draw["winner"]["participant_id"] == first["participant_id"]
         assert "student_id" not in draw["winner"]
@@ -241,6 +248,47 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         reset = load_app(root / "app.py")
         assert not reset.state["claims"] and not reset.state["messages"] and not reset.state["winners"]
         assert reset.state["rounds"]["1"]["drawn"] == 0 and not reset.state["rounds"]["1"]["show_results"]
+
+        app.LOTTERY_BATCH_SIZES = (30, 20)
+        admin("/api/admin/reset", {})
+        lottery("start")
+        run_id = app.state["round_one_run_id"]
+        first_body = {"batch": 1, "run_id": run_id}
+        status, insufficient = request("/api/admin/draw", first_body, admin=True)
+        assert status == 409 and app.state["rounds"]["1"]["batches_drawn"] == 0
+        assert app.state["collecting"]
+        for index in range(55):
+            status, result = request("/api/submit", {"nickname": "重复昵称", "text": "祝福", "checkin_token": checkin("round1")})
+            assert status == 200
+        with patch.object(app, "persist", side_effect=OSError("disk failure")):
+            status, failure = request("/api/admin/draw", first_body, admin=True)
+        assert status == 503 and not app.state["winners"]
+        assert not any(c["won"] for c in app.state["claims"].values())
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            concurrent = list(pool.map(lambda _: request("/api/admin/draw", first_body, admin=True), range(2)))
+        assert sorted(status for status, _ in concurrent) == [200, 409]
+        first_batch = next(result for status, result in concurrent if status == 200)
+        assert len(first_batch["winners"]) == 30
+        assert first_batch["state"]["rounds"]["1"]["drawn"] == 30
+        status, stale = request("/api/admin/draw", first_body, admin=True)
+        assert status == 409 and app.state["rounds"]["1"]["drawn"] == 30
+        recovered = load_app(root / "app.py")
+        assert recovered.state["rounds"]["1"]["batches_drawn"] == 1
+        assert recovered.state["rounds"]["1"]["max_winners"] == 50
+        lottery("resume")
+        lottery("pause")
+        assert not app.state["rounds"]["1"]["show_results"]
+        second_batch = admin("/api/admin/draw", {"batch": 2, "run_id": run_id})
+        assert len(second_batch["winners"]) == 20
+        assert len({w["participant_id"] for w in first_batch["winners"] + second_batch["winners"]}) == 50
+        assert all(c["won"] for c in app.state["claims"].values() if c.get("participant_id") in
+                   {w["participant_id"] for w in second_batch["winners"]})
+        assert second_batch["state"]["rounds"]["1"]["drawn"] == 50
+        status, exhausted = request("/api/admin/draw", {"batch": 3, "run_id": run_id}, admin=True)
+        assert status == 409 and len(app.state["winners"]) == 50
+        assert load_app(root / "app.py").state["rounds"]["1"]["batches_drawn"] == 2
+        lottery("start")
+        assert not app.state["winners"] and app.state["rounds"]["1"]["batches_drawn"] == 0
     finally:
         server.shutdown()
         server.server_close()
