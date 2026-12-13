@@ -130,7 +130,7 @@ def initial_state():
         "active_game": 1,
         "collecting": True,
         "rounds": {
-            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0},
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0, "draw_complete": False},
             "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
             "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
         },
@@ -246,7 +246,8 @@ def restore_round_one_winners():
     first["drawn"] = sum(item["round"] == 1 for item in winners)
     first["batch_sizes"] = list(LOTTERY_BATCH_SIZES)
     first["max_winners"] = sum(LOTTERY_BATCH_SIZES)
-    first["batches_drawn"] = max((item["batch"] for item in winners if item["round"] == 1), default=0)
+    first["draw_complete"] = first.get("draw_complete", False) or first["drawn"] >= first["max_winners"]
+    first["batches_drawn"] = len(LOTTERY_BATCH_SIZES) if first["draw_complete"] else max((item["batch"] for item in winners if item["round"] == 1), default=0)
     first["show_results"] = first["drawn"] > 0 and not state["collecting"] and first.get("show_results", True)
 
 
@@ -1119,6 +1120,7 @@ class Handler(BaseHTTPRequestHandler):
                     state["winners"] = [item for item in state["winners"] if item["round"] != 1]
                     state["rounds"]["1"]["drawn"] = 0
                     state["rounds"]["1"]["batches_drawn"] = 0
+                    state["rounds"]["1"]["draw_complete"] = False
                     round_one_checkins.clear()
                 if new_round == 3:
                     state["gift_receipts"] = []
@@ -1145,10 +1147,10 @@ class Handler(BaseHTTPRequestHandler):
             item for item in state["claims"].values()
             if item["kind"] == "lottery" and item["run_id"] == state["round_one_run_id"] and not item.get("won")
         ]
-        count = LOTTERY_BATCH_SIZES[batch - 1]
-        if len(eligible) < count:
-            self.send_json({"error": f"第 {batch} 批需要 {count} 位未中奖参与者，当前只有 {len(eligible)} 位，请继续收集祝福"}, HTTPStatus.CONFLICT)
+        if not eligible:
+            self.send_json({"error": "当前没有可抽取的参与者"}, HTTPStatus.CONFLICT)
             return
+        count = min(LOTTERY_BATCH_SIZES[batch - 1], len(eligible))
         selected = random.sample(eligible, count)
         records = [{
             "id": str(uuid.uuid4()), "round": 1, "batch": batch,
@@ -1165,7 +1167,10 @@ class Handler(BaseHTTPRequestHandler):
             winner["batch"] = batch
         state["winners"].extend(records)
         round_state["drawn"] += count
-        round_state["batches_drawn"] = batch
+        # If the first pool has fewer than 30 people, award everyone in batch 1
+        # and mark the draw complete so nobody can appear in a phantom second batch.
+        round_state["draw_complete"] = batch >= len(LOTTERY_BATCH_SIZES) or (batch == 1 and len(eligible) <= count)
+        round_state["batches_drawn"] = len(LOTTERY_BATCH_SIZES) if round_state["draw_complete"] else batch
         round_state["show_results"] = True
         state["collecting"] = False
         state["last_event"] = f"三等奖第 {batch} 批已抽出 {count} 位中奖观众"

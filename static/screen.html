@@ -361,9 +361,10 @@
       roundOneQr.alt = giftRound ? '扫描二维码查收神秘新年道具' : (wishRound ? '扫描二维码许下新年愿望' : '扫描二维码送上新年祝福');
       refreshDynamicQr(roundNumber);
       renderRoundOneFeed(roundMessages);
-      const displayWinners = roundNumber === 1 ? roundWinners.filter((item) => item.batch === round.batches_drawn) : roundWinners;
+      const displayBatch = roundNumber === 1 ? Math.max(0, ...roundWinners.map((item) => item.batch || 1)) : 0;
+      const displayWinners = roundNumber === 1 ? roundWinners.filter((item) => (item.batch || 1) === displayBatch) : roundWinners;
       document.querySelector('#round-winner-caption').textContent = roundNumber === 1
-        ? `第 ${round.batches_drawn} 批 · ${displayWinners.length} 人` : '(｡・ω・｡)ﾉ';
+        ? `第 ${displayBatch} 批 · ${displayWinners.length} 人` : '(｡・ω・｡)ﾉ';
       roundOneWinnerPanel.dataset.batchSize = String(displayWinners.length);
       roundOneWinnerList.innerHTML = displayWinners.map((item) => roundNumber === 1 ? `
         <div class="batch-winner">

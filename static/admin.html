@@ -95,7 +95,7 @@
       const drawButton = document.querySelector('#draw');
       const firstRound = value.rounds['1'];
       const completed = firstRound.batches_drawn || 0;
-      drawButton.textContent = completed >= 2 ? '两批抽奖已完成（50 人）'
+      drawButton.textContent = completed >= 2 ? `抽奖已完成（${firstRound.drawn} 人）`
         : `暂停并抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
       drawButton.disabled = gameMode || completed >= 2;
       document.querySelector('#round-controls').innerHTML = `<button class="control ${!gameMode && value.active_round === 1 ? 'active' : ''}" data-round="1">切到三等奖抽奖</button>`;
