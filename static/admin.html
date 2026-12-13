@@ -38,7 +38,6 @@
             </div>
           </div>
           <div class="message-box" id="feedback"></div>
-          <div class="winner-box"><h3>三等奖获奖名单</h3><div class="winner-list" id="winner-list"></div></div>
           <div class="rule"></div>
           <h2>领奖令牌核验</h2>
           <p>三等奖与两轮游戏的领奖人请出示手机上的唯一令牌。重名昵称以令牌为准。</p>
@@ -68,10 +67,6 @@
     let latest;
     let adminQrInFlight = false;
 
-    function escapeHtml(value) {
-      return String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
-    }
-
     async function refreshAdminQr(scope) {
       if (adminQrInFlight) return;
       adminQrInFlight = true;
@@ -100,7 +95,6 @@
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
       refreshAdminQr(gameMode ? `game${value.active_game}` : value.active_round);
       document.querySelector('#round-controls').innerHTML = `<button class="control ${!gameMode && value.active_round === 1 ? 'active' : ''}" data-round="1">切到三等奖抽奖</button>`;
-      document.querySelector('#winner-list').innerHTML = value.winners.filter((item) => item.round === 1).map((item) => `<div class="winner"><span>${escapeHtml(item.name)}</span><span class="prize">${escapeHtml(item.prize)}</span></div>`).join('') || '<div class="empty">还没有获奖者</div>';
       document.querySelector('#game-status').innerHTML = `当前：游戏第 ${value.active_game} 轮 · ${value.game.title} · 阶段 ${value.game.phase} · 已加入 <strong>${value.game.participant_count}</strong> 人 · 当前题已提交 <strong>${value.game.submitted_count}</strong> 人 · 进度 ${Math.max(0, value.game.question_index + 1)} / ${value.game.question_count}`;
       document.querySelectorAll('[data-round]').forEach((button) => button.onclick = () => action('/api/admin/round', { round: Number(button.dataset.round), action: 'start' }));
     }

@@ -313,10 +313,6 @@ body.admin-terminal::before { display: none; }
 .admin-terminal .control.danger { border-color: #753a3a; color: #f48771; background: #382727; }
 .admin-terminal .control.danger:hover { border-color: #a55757; color: #fff; background: #5a3030; }
 .admin-terminal .message-box { color: #4ec9b0; font-size: 13px; }
-.admin-terminal .winner-box h3 { color: #9cdcfe; font-size: 15px; font-weight: 600; }
-.admin-terminal .winner { border: 1px solid #383838; border-radius: 3px; background: #1e1e1e; font-size: 13px; }
-.admin-terminal .winner .prize { color: #dcdcaa; }
-.admin-terminal .empty { color: #858585; }
 .admin-terminal .field label { color: #9cdcfe; font-size: 13px; }
 .admin-terminal .field input { border: 1px solid #454545; border-radius: 3px; color: #d4d4d4; background: #1e1e1e; }
 .admin-terminal .field input::placeholder { color: #797979; }
