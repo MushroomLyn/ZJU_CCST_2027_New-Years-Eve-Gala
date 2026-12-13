@@ -215,7 +215,7 @@
         const target = location.origin + value.path;
         if (gameQr.dataset.target !== target) {
           gameQr.dataset.target = target;
-          gameQr.src = qrUrl(target, { dark: 'f7f6dc', light: '8d0000', margin: 0 });
+          gameQr.src = qrUrl(target, { dark: '8d0000', light: 'f7f6dc', margin: 0 });
         }
         gameQr.hidden = false;
         gameQrStatus.hidden = true;

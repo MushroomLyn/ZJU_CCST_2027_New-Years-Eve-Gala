@@ -132,6 +132,7 @@ body.screen-loading::before { display: none; }
 .game-screen-stage.question-mode .game-question-screen > img,
 .game-screen-stage.question-mode .game-screen-answer { border: 0; }
 .game-screen-stage.question-mode .game-screen-answer { background: none; }
+.game-screen-stage.lobby-mode { background-color: #ba0e14; }
 .game-screen-stage.lobby-mode .game-screen-canvas > :is(.round-one-corner, .round-one-new-year, .round-one-year) { display: none; }
 .game-screen-stage.lobby-mode.game-round-1 .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-lobby-v2.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.lobby-mode.game-round-2 .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-lobby-v2.webp') center / 100% 100% no-repeat; }
