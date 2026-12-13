@@ -46,6 +46,8 @@ python app.py
 
 生产服务的示例 unit 在 [`deploy/ny-lottery.service`](deploy/ny-lottery.service)。将真实凭证放在服务器的 `/etc/ny-lottery.env`，不要提交到仓库。部署代码时保留服务器上的 `data/`；其文件由运行中的服务管理。推送 GitHub 不会自动更新线上服务。
 
+大屏背景使用 3840 × 2160 WebP，图片资源缓存 24 小时并支持 ETag 校验。替换图片时使用新文件名，避免浏览器继续显示缓存。页面、脚本、现场状态和二维码凭证接口不缓存。二维码使用仓库内的 qrcode-generator 1.4.4 在浏览器中生成，许可证见 [qrcode.LICENSE.txt](static/qrcode.LICENSE.txt)。
+
 ## 开发与验证
 
 ```bash

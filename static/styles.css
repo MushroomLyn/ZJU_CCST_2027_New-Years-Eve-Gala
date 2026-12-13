@@ -75,7 +75,7 @@ body.screen-loading::before { display: none; }
 
 /* Keep the artwork and both live overlays on the same centered 16:9 canvas. */
 .round-one-stage.blessing-mode { background: #ba0e14; }
-.blessing-mode .round-one-canvas { background: #ba0e14 url("/assets/lottery-round1-v2.png") center / 100% 100% no-repeat; }
+.blessing-mode .round-one-canvas { background: #ba0e14 url("/assets/lottery-round1-v2-4k.webp") center / 100% 100% no-repeat; }
 .blessing-mode :is(.round-one-corner, .round-one-new-year, .round-one-year, .round-one-prompt, .round-one-subtitle) { display: none; }
 /* QR artwork bounds: (3075, 2428), 1085px square on the 10667 × 6000 reference. */
 .blessing-mode .round-one-join { left: 28.8272%; top: 40.4667%; width: 10.1716%; }

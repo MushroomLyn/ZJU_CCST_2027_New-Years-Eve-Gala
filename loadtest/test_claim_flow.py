@@ -27,6 +27,9 @@ def load_app(path):
 with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_TOKEN": "test-admin", "PRESENCE_SECRET": "test-presence"}):
     root = Path(directory)
     shutil.copy2(APP, root / "app.py")
+    (root / "static" / "assets").mkdir(parents=True)
+    shutil.copy2(APP.parent / "static" / "assets" / "lottery-round1-v2-4k.webp", root / "static" / "assets")
+    shutil.copy2(APP.parent / "static" / "screen.html", root / "static")
     (root / "data").mkdir()
     app = load_app(root / "app.py")
     app.persist()
@@ -58,6 +61,19 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         return result
 
     try:
+        with urlopen(base + "/assets/lottery-round1-v2-4k.webp") as image_response:
+            assert image_response.headers["Content-Type"] == "image/webp"
+            assert "max-age=86400" in image_response.headers["Cache-Control"]
+            image_etag = image_response.headers["ETag"]
+            assert image_response.read()
+        try:
+            urlopen(Request(base + "/assets/lottery-round1-v2-4k.webp", headers={"If-None-Match": image_etag}))
+            raise AssertionError("Unchanged image should return 304")
+        except HTTPError as unchanged:
+            assert unchanged.code == 304 and not unchanged.read()
+        for path in ("/screen", "/api/state"):
+            with urlopen(base + path) as fresh_response:
+                assert fresh_response.headers["Cache-Control"] == "no-store"
         first_checkin = checkin("round1")
         status, first = request("/api/submit", {"nickname": "同名", "text": "第一份祝福", "checkin_token": first_checkin})
         assert status == 200, first

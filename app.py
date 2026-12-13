@@ -1262,16 +1262,24 @@ class Handler(BaseHTTPRequestHandler):
             ".js": "application/javascript; charset=utf-8",
             ".json": "application/json; charset=utf-8",
             ".png": "image/png",
+            ".webp": "image/webp",
             ".jpg": "image/jpeg",
             ".jpeg": "image/jpeg",
             ".svg": "image/svg+xml",
         }.get(candidate.suffix.lower(), "application/octet-stream")
-        self.send_response(HTTPStatus.OK)
+        cache_image = candidate.suffix.lower() in (".png", ".webp", ".jpg", ".jpeg", ".svg")
+        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        not_modified = cache_image and self.headers.get("If-None-Match") == etag
+        self.send_response(HTTPStatus.NOT_MODIFIED if not_modified else HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        if not not_modified:
+            self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=86400" if cache_image else "no-store")
+        if cache_image:
+            self.send_header("ETag", etag)
         self.end_headers()
-        self.wfile.write(body)
+        if not not_modified:
+            self.wfile.write(body)
 
 
 if __name__ == "__main__":

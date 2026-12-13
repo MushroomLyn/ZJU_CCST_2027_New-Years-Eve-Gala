@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>计算机学院新年晚会 · 抽奖大屏</title>
+  <link rel="preload" as="image" href="/assets/lottery-round1-v2-4k.webp">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="screen-loading">
@@ -111,6 +112,7 @@
       <div class="footer" id="screen-footer">最新祝福从下方进入 · 屏幕容量有限时按 FIFO 滚动展示</div>
     </div>
   </main>
+  <script src="/qrcode.js"></script>
   <script src="/common.js"></script>
   <script>
     const roundTitle = document.querySelector('#round-title');
@@ -174,7 +176,7 @@
         if (roundOneQr.dataset.target !== target) {
           roundOneQr.dataset.target = target;
           const background = roundNumber === 1 ? 'ba0e14' : '8d0000';
-          roundOneQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=${background}`;
+          roundOneQr.src = qrUrl(target, { dark: 'f7f6dc', light: background, margin: 0 });
         }
         roundOneQr.hidden = false;
         roundOneQrStatus.hidden = true;
@@ -207,7 +209,7 @@
         const target = location.origin + value.path;
         if (gameQr.dataset.target !== target) {
           gameQr.dataset.target = target;
-          gameQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=8d0000`;
+          gameQr.src = qrUrl(target, { dark: 'f7f6dc', light: '8d0000', margin: 0 });
         }
         gameQr.hidden = false;
         gameQrStatus.hidden = true;
