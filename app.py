@@ -129,7 +129,7 @@ def initial_state():
         "active_game": 1,
         "collecting": True,
         "rounds": {
-            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": 3, "drawn": 0},
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": 3, "drawn": 0, "show_results": False},
             "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
             "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
         },
@@ -219,20 +219,33 @@ def mask_claim_token(token):
     return "***"
 
 
-def backfill_masked_winners():
+def restore_round_one_winners():
+    # Older snapshots mixed draws from several runs. Match by private claim, never nickname.
+    run_id = state["round_one_run_id"]
     lottery_tokens = {
-        claim.get("participant_id"): token
+        claim["participant_id"]: token
         for token, claim in state["claims"].items()
-        if claim.get("kind") == "lottery" and claim.get("participant_id")
+        if claim.get("kind") == "lottery" and claim.get("run_id") == run_id
+        and claim.get("participant_id") and claim.get("won")
     }
+    winners = []
     for winner in state["winners"]:
-        if winner.get("round") == 1 and not winner.get("masked_token"):
-            token = lottery_tokens.get(winner.get("participant_id"))
-            if token:
-                winner["masked_token"] = mask_claim_token(token)
+        if winner.get("round") == 1:
+            if winner.get("run_id", run_id) != run_id:
+                continue
+            token = lottery_tokens.pop(winner.get("participant_id"), None)
+            if not token:
+                continue
+            winner["run_id"] = run_id
+            winner["masked_token"] = mask_claim_token(token)
+        winners.append(winner)
+    state["winners"] = winners
+    first = state["rounds"]["1"]
+    first["drawn"] = sum(item["round"] == 1 for item in winners)
+    first["show_results"] = first["drawn"] > 0 and not state["collecting"] and first.get("show_results", True)
 
 
-backfill_masked_winners()
+restore_round_one_winners()
 issued_claim_tokens = set(state["claims"])
 round_one_checkins = {
     (claim["run_id"], claim["checkin_hash"]): token
@@ -1091,11 +1104,16 @@ class Handler(BaseHTTPRequestHandler):
             state["mode"] = "lottery"
             state["active_round"] = new_round
             state["collecting"] = action != "pause"
+            if new_round == 1:
+                state["rounds"]["1"]["show_results"] = False
             if action == "start":
                 if not same_open_first_round:
                     state["messages"] = []
                 if new_round == 1 and not same_open_first_round:
                     state["round_one_run_id"] = uuid.uuid4().hex
+                    state["winners"] = [item for item in state["winners"] if item["round"] != 1]
+                    state["rounds"]["1"]["drawn"] = 0
+                    round_one_checkins.clear()
                 if new_round == 3:
                     state["gift_receipts"] = []
                 state["last_event"] = f"第 {new_round} 轮开始：{state['rounds'][str(new_round)]['title']}"
@@ -1152,8 +1170,10 @@ class Handler(BaseHTTPRequestHandler):
                 "created_at": int(time.time()),
             }
             if current_round == 1:
+                record["run_id"] = state["round_one_run_id"]
                 record["participant_id"] = winner["participant_id"]
                 record["masked_token"] = mask_claim_token(winner["token"])
+                round_state["show_results"] = True
                 winner["won"] = True
                 winner["prize"] = round_state["prize"]
             else:
@@ -1216,6 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
             checkpoint = state["_game_journal_seq"]
             state.clear()
             state.update(initial_state())
+            round_one_checkins.clear()
             state["_game_journal_seq"] = checkpoint
             persist()
         emit()

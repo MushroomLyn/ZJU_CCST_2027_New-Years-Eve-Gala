@@ -183,9 +183,48 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert restored.state["claims"][first["claim_token"]]["redeemed"]
         saved = json.loads((root / "data" / "state.json").read_text(encoding="utf-8"))
         saved["winners"][0].pop("masked_token")
+        saved["winners"][0].pop("run_id", None)
         (root / "data" / "state.json").write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
         restored_legacy = load_app(root / "app.py")
         assert restored_legacy.public_state()["winners"][0]["masked_token"] == expected_mask
+
+        def lottery(action):
+            return admin("/api/admin/round", {"round": 1, "action": action})["state"]
+
+        # Starting a new draw after the games must not inherit the previous draw.
+        new_run = lottery("start")
+        assert new_run["round_one_run_id"] != first["run_id"]
+        paused = lottery("pause")
+        assert paused["winners"] == [] and paused["rounds"]["1"]["drawn"] == 0
+        assert not paused["rounds"]["1"]["show_results"]
+        assert admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})["claim"]["redeemed"]
+        lottery("resume")
+        status, fresh = request("/api/submit", {"nickname": "同名", "text": "新场次", "checkin_token": checkin("round1")})
+        assert status == 200
+        paused = lottery("pause")
+        assert paused["messages"] and not paused["winners"]
+        drawn = admin("/api/admin/draw", {})["state"]
+        assert drawn["rounds"]["1"]["show_results"] and drawn["rounds"]["1"]["drawn"] == 1
+        assert [w["participant_id"] for w in drawn["winners"]] == [fresh["participant_id"]]
+        lottery("resume")
+        paused = lottery("pause")
+        assert not paused["rounds"]["1"]["show_results"] and paused["winners"] == drawn["winners"]
+
+        # Reproduce a pre-fix snapshot with mixed runs and an exhausted quota.
+        mixed = json.loads(app.STATE_FILE.read_text(encoding="utf-8"))
+        mixed["winners"].extend(saved["winners"])
+        mixed["rounds"]["1"]["drawn"] = 3
+        app.STATE_FILE.write_text(json.dumps(mixed), encoding="utf-8")
+        restored = load_app(root / "app.py").public_state()
+        assert restored["winners"] == drawn["winners"] and restored["rounds"]["1"]["drawn"] == 1
+        assert not restored["rounds"]["1"]["show_results"]
+
+        admin("/api/admin/reset", {})
+        lottery("start")
+        lottery("pause")
+        reset = load_app(root / "app.py")
+        assert not reset.state["claims"] and not reset.state["messages"] and not reset.state["winners"]
+        assert reset.state["rounds"]["1"]["drawn"] == 0 and not reset.state["rounds"]["1"]["show_results"]
     finally:
         server.shutdown()
         server.server_close()

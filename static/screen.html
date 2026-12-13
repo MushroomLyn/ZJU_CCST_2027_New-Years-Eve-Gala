@@ -336,8 +336,9 @@
       const roundNumber = value.active_round;
       const round = value.rounds[String(roundNumber)];
       const roundMessages = value.messages.filter((item) => item.round === roundNumber).slice(-14);
-      const roundWinners = value.winners.filter((item) => item.round === roundNumber);
-      const winnerMode = !value.collecting && roundWinners.length > 0;
+      const roundWinners = value.winners.filter((item) => item.round === roundNumber
+        && (roundNumber !== 1 || item.run_id === value.round_one_run_id));
+      const winnerMode = !value.collecting && roundWinners.length > 0 && (roundNumber !== 1 || round.show_results);
       const wishRound = roundNumber === 2;
       const giftRound = roundNumber === 3;
       const thirdRoundWinnerMode = winnerMode && giftRound;
