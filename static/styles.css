@@ -268,6 +268,8 @@ button { cursor: pointer; }
 .admin-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, .5fr); gap: 20px; }
 .admin-panel { padding: 24px; }
 .admin-panel h2 { margin-top: 0; color: var(--gold-bright); }
+.admin-control-stack { display: grid; gap: 12px; }
+.admin-control-stack .status-line { margin: 0; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .control { padding: 10px 16px; color: var(--cream); border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 215, 120, .12); }
 .control:hover, .control.active { color: #6c1900; background: var(--gold-bright); }

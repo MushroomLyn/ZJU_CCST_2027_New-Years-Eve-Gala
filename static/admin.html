@@ -16,14 +16,26 @@
       <div class="admin-grid">
         <section class="panel admin-panel">
           <h2>现场控制</h2>
-          <div class="status-line">当前轮次：<strong id="current-round">-</strong> · 状态：<strong id="current-status">-</strong></div>
-          <div class="controls" id="round-controls"></div>
-          <div class="rule"></div>
-          <div class="controls">
-            <button class="control" id="pause">暂停收集</button>
-            <button class="control" id="resume">继续收集</button>
-            <button class="control" id="draw">暂停并抽取一名</button>
-            <button class="control danger" id="reset">重置现场状态</button>
+          <div class="admin-control-stack">
+            <div class="status-line">当前轮次：<strong id="current-round">-</strong> · 状态：<strong id="current-status">-</strong></div>
+            <div class="controls" id="round-controls"></div>
+            <div class="controls">
+              <button class="control" id="pause">暂停收集</button>
+              <button class="control" id="resume">继续收集</button>
+              <button class="control" id="draw">暂停并抽取一名</button>
+              <button class="control danger" id="reset">重置现场状态</button>
+            </div>
+            <div class="controls">
+              <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
+              <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
+            </div>
+            <div class="status-line" id="game-status">游戏尚未开始</div>
+            <div class="controls">
+              <button class="control" id="game-start">开始第 1 题</button>
+              <button class="control" id="game-next">下一题</button>
+              <button class="control" id="game-results">公布胜利名单</button>
+              <button class="control" id="game-idle">游戏待机</button>
+            </div>
           </div>
           <div class="message-box" id="feedback"></div>
           <div class="winner-box"><h3>三等奖获奖名单</h3><div class="winner-list" id="winner-list"></div></div>
@@ -36,19 +48,6 @@
             <button class="control" id="redeem-claim" hidden>确认已领奖</button>
           </div>
           <div class="message-box" id="claim-feedback"></div>
-          <div class="rule"></div>
-          <h2>游戏环节控制</h2>
-          <div class="controls">
-            <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
-            <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
-          </div>
-          <div class="status-line" id="game-status">游戏尚未开始</div>
-          <div class="controls">
-            <button class="control" id="game-start">开始第 1 题</button>
-            <button class="control" id="game-next">下一题</button>
-            <button class="control" id="game-results">公布胜利名单</button>
-            <button class="control" id="game-idle">游戏待机</button>
-          </div>
         </section>
         <aside class="panel admin-panel">
           <h2>观众扫码入口</h2>
