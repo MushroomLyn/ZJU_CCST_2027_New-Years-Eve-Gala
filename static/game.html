@@ -55,14 +55,17 @@
 
     <section class="claim-card game-claim-card" id="claim-card" hidden>
       <h2>你的游戏领奖令牌</h2>
-      <code data-claim-code></code>
-      <p>昵称可以重复，请复制或下载保存令牌。胜利后凭此令牌领奖。</p>
-      <div class="claim-actions">
-        <button type="button" data-copy-claim>复制令牌</button>
-        <button type="button" data-save-claim>下载保存</button>
+      <p id="claim-pending" hidden>首次提交答案成功后，领奖令牌会显示在这里。</p>
+      <div id="claim-details" hidden>
+        <code data-claim-code></code>
+        <p>昵称可以重复，请复制或下载保存令牌。胜利后凭此令牌领奖。</p>
+        <div class="claim-actions">
+          <button type="button" data-copy-claim>复制令牌</button>
+          <button type="button" data-save-claim>下载保存</button>
+        </div>
+        <p data-claim-feedback></p>
+        <strong data-claim-status></strong>
       </div>
-      <p data-claim-feedback></p>
-      <strong data-claim-status></strong>
     </section>
 
     <section class="game-phone-card game-wait-card" id="result-card" hidden>
@@ -99,7 +102,10 @@
     const joinButton = document.querySelector('#join-button');
     const answerButton = document.querySelector('#answer-button');
     const messageBox = document.querySelector('#message-box');
-    const receiptCard = claimCard(document.querySelector('#claim-card'));
+    const claimElement = document.querySelector('#claim-card');
+    const claimPending = document.querySelector('#claim-pending');
+    const claimDetails = document.querySelector('#claim-details');
+    const receiptCard = claimCard(claimElement);
 
     if (requestedGame === 2) {
       document.querySelector('#identity-title').hidden = true;
@@ -111,6 +117,13 @@
     function showIdentity(visible) {
       identityCard.hidden = !visible;
       gameHeader.hidden = visible && requestedGame === 2;
+    }
+
+    function showGameClaim(receipt, waitingForAnswer = false) {
+      receiptCard.show(receipt);
+      claimDetails.hidden = !receipt;
+      claimPending.hidden = Boolean(receipt) || !waitingForAnswer;
+      claimElement.hidden = !receipt && !waitingForAnswer;
     }
 
     async function establishCheckin() {
@@ -167,8 +180,10 @@
       if (response.claim_token) {
         const receipt = saveClaim(`game${requestedGame}`, response.run_id, response.claim_token,
           response.name || document.querySelector('#name').value.trim(), playerId);
-        receiptCard.show(receipt);
-        receiptCard.status('已获得领奖令牌，请妥善保存。');
+        if (joined && joinedRun === response.run_id) {
+          showGameClaim(receipt);
+          receiptCard.status('已获得领奖令牌，请妥善保存。');
+        }
       }
       return response;
     }
@@ -195,7 +210,7 @@
         if (response.claim_token) {
           const receipt = saveClaim(`game${requestedGame}`, response.run_id || joinedRun, response.claim_token,
             document.querySelector('#name').value.trim(), playerId);
-          receiptCard.show(receipt);
+          showGameClaim(receipt);
           receiptCard.status('已获得领奖令牌，请妥善保存。');
         }
         messageBox.textContent = '提交成功，请保存领奖令牌并等待下一题。';
@@ -364,12 +379,17 @@
         establishCheckin();
       }
       const currentReceipt = findSavedClaim(`game${requestedGame}`, game.run_id);
-      const receipt = currentReceipt || latestSavedClaim(`game${requestedGame}`);
-      receiptCard.show(receipt);
-      if (receipt) receiptCard.status(currentReceipt ? '已获得领奖令牌，请妥善保存。' : '这是之前场次保存的令牌，请妥善保留。');
+      const canViewResult = game.phase === 'results' && Boolean(currentReceipt);
       const showQuestionSurface = joined && ((game.phase === 'question' && game.question && answeredQuestionIndex !== game.question_index) || (game.phase === 'reveal' && game.question));
       document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
-      if (!joined && !(game.phase === 'results' && currentReceipt)) return;
+      if (!joined && !canViewResult) {
+        showGameClaim(null);
+        return;
+      }
+      const receipt = currentReceipt || latestSavedClaim(`game${requestedGame}`);
+      const waitingForAnswer = game.phase !== 'finished' && game.phase !== 'results';
+      showGameClaim(receipt, waitingForAnswer);
+      if (receipt) receiptCard.status(currentReceipt ? '已获得领奖令牌，请妥善保存。' : '这是之前场次保存的令牌，请妥善保留。');
       if (game.phase !== 'question' && game.phase !== 'reveal') clearInterval(countdownTimer);
       if (game.phase === 'question' && game.question) renderQuestion(game);
       else if (game.phase === 'reveal' && game.question) renderReveal(game);
@@ -393,7 +413,7 @@
         const receipt = latestSavedClaim(`game${requestedGame}`);
         if (receipt) {
           showWaiting('游戏已结束', '你的领奖令牌保存在下方，请按现场指引核验。');
-          receiptCard.show(receipt);
+          showGameClaim(receipt);
           receiptCard.status('令牌已保存在此浏览器，可复制或下载。');
         }
       }
