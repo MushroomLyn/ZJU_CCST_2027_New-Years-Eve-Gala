@@ -3,7 +3,9 @@
 import importlib.util
 import shutil
 import tempfile
+import time
 from pathlib import Path
+from unittest.mock import patch
 
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -62,4 +64,50 @@ with tempfile.TemporaryDirectory() as directory:
     assert reset.state["games"]["2"]["participants"] == {}
     assert reset.state["_game_journal_seq"] == old_sequence
 
-print("Journal recovery, checkpoint, partial write, and reset checks passed")
+    scheduled = []
+
+    class CapturedTimer:
+        def __init__(self, delay, callback):
+            self.delay = delay
+            self.callback = callback
+            scheduled.append(self)
+
+        def start(self):
+            pass
+
+    with patch.object(reset.threading, "Timer", CapturedTimer):
+        reset.state["mode"] = "game"
+        reset.state["active_game"] = 2
+        game = reset.state["games"]["2"]
+        game["phase"] = "question"
+        game["question_index"] = 0
+        game["question_started_at"] = int(time.time() * 1000)
+        reset.schedule_game_advance(2, 0, "question", game["question_started_at"], game["question_started_at"] + 30000)
+        scheduled.pop(0).callback()
+        assert game["phase"] == "reveal"
+        assert 9 <= scheduled[0].delay <= 10.1
+        revealed = reset.public_state()["game"]["question"]
+        assert revealed["answer"] == "D" and len(revealed["options"]) == 4
+
+        restarted_reveal = load_app(root / "app.py")
+        recovery_schedule = []
+        with patch.object(restarted_reveal, "schedule_game_advance", lambda *args: recovery_schedule.append(args)):
+            restarted_reveal.resume_game_schedule()
+        assert recovery_schedule == [(2, 0, "reveal", game["reveal_started_at"],
+                                      game["reveal_started_at"] + 10000)]
+
+        scheduled.pop(0).callback()
+        assert game["phase"] == "question" and game["question_index"] == 1
+        assert "answer" not in reset.public_state()["game"]["question"]
+        scheduled.clear()
+
+        game["phase"] = "question"
+        game["question_index"] = 9
+        game["question_started_at"] = int(time.time() * 1000)
+        reset.schedule_game_advance(2, 9, "question", game["question_started_at"], game["question_started_at"] + 30000)
+        scheduled.pop(0).callback()
+        assert game["phase"] == "reveal"
+        scheduled.pop(0).callback()
+        assert game["phase"] == "finished"
+
+print("Journal recovery and ten-second lyric answer reveal checks passed")

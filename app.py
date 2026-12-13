@@ -509,7 +509,7 @@ def schedule_game_advance(number, question_index, phase, started_at, due_at):
                 or game.get("question_started_at" if phase == "question" else "reveal_started_at") != started_at
             ):
                 return
-            if number == 1 and phase == "question":
+            if phase == "question":
                 game["phase"] = "reveal"
                 game["reveal_started_at"] = int(time.time() * 1000)
                 state["last_event"] = f"《{game['title']}》第 {question_index + 1} 题公布正确答案"
@@ -536,6 +536,26 @@ def schedule_game_advance(number, question_index, phase, started_at, due_at):
     timer = threading.Timer(max(0, (due_at - int(time.time() * 1000)) / 1000), advance)
     timer.daemon = True
     timer.start()
+
+
+def resume_game_schedule():
+    if state.get("mode") != "game":
+        return
+    number = game_number(state.get("active_game"))
+    if not number:
+        return
+    game = state["games"][str(number)]
+    index = game.get("question_index", -1)
+    if not 0 <= index < len(GAME_QUESTIONS[str(number)]):
+        return
+    if game.get("phase") == "question":
+        started_at = game["question_started_at"]
+        due_at = started_at + int(GAME_QUESTIONS[str(number)][index].get("duration", 30)) * 1000
+        schedule_game_advance(number, index, "question", started_at, due_at)
+    elif game.get("phase") == "reveal":
+        started_at = game["reveal_started_at"]
+        due_at = started_at + GAME_ANSWER_REVEAL_SECONDS * 1000
+        schedule_game_advance(number, index, "reveal", started_at, due_at)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1242,20 +1262,7 @@ if __name__ == "__main__":
         write_json(STATE_FILE, state)
     if not GIFTS_FILE.exists():
         write_json(GIFTS_FILE, gifts)
-    if state.get("mode") == "game":
-        number = game_number(state.get("active_game"))
-        if number:
-            game = state["games"][str(number)]
-            index = game.get("question_index", -1)
-            if 0 <= index < len(GAME_QUESTIONS[str(number)]):
-                if game.get("phase") == "question":
-                    started_at = game["question_started_at"]
-                    due_at = started_at + int(GAME_QUESTIONS[str(number)][index].get("duration", 30)) * 1000
-                    schedule_game_advance(number, index, "question", started_at, due_at)
-                elif number == 1 and game.get("phase") == "reveal":
-                    started_at = game["reveal_started_at"]
-                    due_at = started_at + GAME_ANSWER_REVEAL_SECONDS * 1000
-                    schedule_game_advance(number, index, "reveal", started_at, due_at)
+    resume_game_schedule()
     class GameHTTPServer(ThreadingHTTPServer):
         request_queue_size = 256
 
