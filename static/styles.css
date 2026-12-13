@@ -73,6 +73,18 @@ body.screen-loading::before { display: none; }
 .round-one-event.is-entering { animation: round-one-message-enter .6s cubic-bezier(.2, .8, .2, 1) both; }
 .round-one-event.is-leaving { animation: round-one-message-leave .48s ease-in both; pointer-events: none; }
 
+/* Keep the artwork and both live overlays on the same centered 16:9 canvas. */
+.round-one-stage.blessing-mode { background: #ba0e14; }
+.blessing-mode .round-one-canvas { background: #ba0e14 url("/assets/lottery-round1-v2.png") center / 100% 100% no-repeat; }
+.blessing-mode :is(.round-one-corner, .round-one-new-year, .round-one-year, .round-one-prompt, .round-one-subtitle) { display: none; }
+/* QR artwork bounds: (3075, 2428), 1085px square on the 10667 × 6000 reference. */
+.blessing-mode .round-one-join { left: 28.8272%; top: 40.4667%; width: 10.1716%; }
+.blessing-mode .round-one-qr-wrap { width: 100%; height: auto; aspect-ratio: 1; margin: 0; }
+.blessing-mode .round-one-qr-status { padding: 0; border: 0; font-size: 1cqw; }
+.blessing-mode .round-one-feed { left: 43.5%; width: 51%; top: 16.5%; bottom: 8.5%; }
+.blessing-mode .round-one-event { flex: 0 0 calc(100% / 14); align-items: center; margin: 0; }
+.blessing-mode .round-one-event strong { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+
 .round-one-winner-panel { position: absolute; inset: 21.7% 0 auto; }
 .round-one-winner-panel h1 { margin: 0; color: #ffff99; font-size: 1.88cqw; font-weight: 400; letter-spacing: .18cqw; text-align: center; }
 .round-one-winner-panel h1 span { letter-spacing: .06cqw; }

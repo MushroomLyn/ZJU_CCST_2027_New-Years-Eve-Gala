@@ -173,7 +173,8 @@
         const target = location.origin + value.path;
         if (roundOneQr.dataset.target !== target) {
           roundOneQr.dataset.target = target;
-          roundOneQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=8d0000`;
+          const background = roundNumber === 1 ? 'ba0e14' : '8d0000';
+          roundOneQr.src = `https://quickchart.io/qr?text=${encodeURIComponent(target)}&size=640&margin=0&dark=f7f6dc&light=${background}`;
         }
         roundOneQr.hidden = false;
         roundOneQrStatus.hidden = true;
@@ -341,6 +342,7 @@
       const giftRound = roundNumber === 3;
       const thirdRoundWinnerMode = winnerMode && giftRound;
 
+      roundOneStage.classList.toggle('blessing-mode', roundNumber === 1 && !winnerMode);
       roundOneStage.classList.toggle('winner-mode', winnerMode);
       roundOneStage.classList.toggle('third-round-winner-mode', thirdRoundWinnerMode);
       roundOneJoin.hidden = winnerMode;
