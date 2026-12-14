@@ -111,12 +111,14 @@
     document.querySelector('#game-claim-title').textContent = isLyricGame
       ? '恭喜您获胜！奖品：蕉下帆布包' : '恭喜您获胜！奖品：500ml哈尔斯保温杯';
     const artPrefix = isLyricGame ? 'lyric' : 'quiz';
-    const artStates = isLyricGame ? ['question', 'winner', 'thanks'] : ['wait', 'question', 'winner', 'thanks'];
+    const artStates = isLyricGame
+      ? ['question-v2', 'winner-v2', 'thanks-v2']
+      : ['wait-v3', 'question-v3', 'winner-v2', 'thanks-v2'];
     for (const name of artStates) {
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'image';
-      link.href = `/assets/${artPrefix}-mobile-${name}-v2.webp`;
+      link.href = `/assets/${artPrefix}-mobile-${name}.webp`;
       document.head.append(link);
     }
     document.querySelector('#name').value = playerNickname;

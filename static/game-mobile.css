@@ -5,9 +5,9 @@
   --mobile-controls-cutoff: 80%;
 }
 .game-phone-theme[data-game="1"] {
-  --mobile-entry-art: url("/assets/quiz-mobile-entry-v2.webp");
-  --mobile-wait-art: url("/assets/quiz-mobile-wait-v2.webp");
-  --mobile-question-art: url("/assets/quiz-mobile-question-v2.webp");
+  --mobile-entry-art: url("/assets/quiz-mobile-entry-v3.webp");
+  --mobile-wait-art: url("/assets/quiz-mobile-wait-v3.webp");
+  --mobile-question-art: url("/assets/quiz-mobile-question-v3.webp");
   --mobile-winner-art: url("/assets/quiz-mobile-winner-v2.webp");
   --mobile-thanks-art: url("/assets/quiz-mobile-thanks-v2.webp");
 }
