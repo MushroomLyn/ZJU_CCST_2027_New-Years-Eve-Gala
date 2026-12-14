@@ -166,7 +166,6 @@ body.screen-loading::before { display: none; }
 .game-screen-option span { color: #f7f6dc; font-size: 1.2cqw; letter-spacing: .1cqw; }
 .game-screen-options.image-options { max-width: 65%; gap: 1.5cqh 2.2cqw; }
 .game-screen-options.image-options .game-screen-option { min-height: 16cqw; justify-content: center; padding: 0; border: 0; background: none; }
-.game-screen-option .game-screen-image-label { flex: none; min-width: 2.2cqw; color: #ffff99; font-size: 2cqw; letter-spacing: 0; text-align: right; }
 .game-screen-logo-frame { flex: none; width: 16cqw; height: 16cqw; overflow: hidden; background: #fff; }
 .game-screen-options.image-options .game-screen-option img { display: block; position: relative; top: -2.5cqw; left: -2.5cqw; width: 21cqw; height: 21cqw; max-width: none; max-height: none; object-fit: contain; }
 .game-screen-answer { display: grid; justify-items: center; gap: 1.4cqh; width: fit-content; min-width: 39cqw; max-width: 74%; margin: 4cqh auto 0; padding: 2.5cqh 3cqw; border: 1px solid rgba(255,255,153,.6); border-radius: 1cqw; background: rgba(255,221,126,.13); }
