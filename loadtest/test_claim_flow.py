@@ -188,7 +188,19 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                 status, invalid_choice = request("/api/game/answer", {**payload, "answer": "无曰已是无曰遂真"})
                 assert status == 400, invalid_choice
             status, submitted = request("/api/game/answer", payload)
-            assert status == 200 and submitted["claim_token"] not in game_tokens, submitted
+            assert status == 200, submitted
+            game_token = app.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"]
+            assert game_token not in game_tokens
+            if number == 1:
+                assert "claim_token" not in submitted
+                quiz_player = {key: payload[key] for key in ("game", "player_id", "player_token")}
+                status, other_answer = request("/api/game/answer", {
+                    **payload, "player_id": players[1]["player_id"], "player_token": players[1]["player_token"],
+                    "answer": "B" if answer != "B" else "A",
+                })
+                assert status == 200 and "claim_token" not in other_answer
+            else:
+                assert submitted["claim_token"] == game_token
             assert app.state["games"][str(number)]["answers"][players[0]["player_id"]]["0"]["correct"]
             if number == 2:
                 with app.state_lock:
@@ -196,27 +208,43 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                     revealed = app.public_state()["game"]["question"]
                     app.state["games"]["2"]["phase"] = "question"
                 assert revealed["answer"] == "D" and revealed["options"][3] == "无曰已是 无曰遂真"
-            game_tokens.append(submitted["claim_token"])
+            game_tokens.append(game_token)
             replayed_game = load_app(root / "app.py")
-            assert replayed_game.state["claims"][submitted["claim_token"]]["participant_id"] == players[0]["player_id"]
-            assert replayed_game.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"] == submitted["claim_token"]
+            assert replayed_game.state["claims"][game_token]["participant_id"] == players[0]["player_id"]
+            assert replayed_game.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"] == game_token
             status, duplicate = request("/api/game/answer", payload)
-            assert status == 200 and duplicate["already_submitted"] and duplicate["claim_token"] == submitted["claim_token"]
+            assert status == 200 and duplicate["already_submitted"]
             status, recovered_claim = request("/api/game/claim", {**payload, "answer": None})
-            assert status == 200 and recovered_claim["submitted"] and recovered_claim["claim_token"] == submitted["claim_token"]
+            assert status == 200 and recovered_claim["submitted"]
+            if number == 1:
+                assert "claim_token" not in duplicate and "claim_token" not in recovered_claim
+                assert recovered_claim["status"] == "pending"
+            else:
+                assert duplicate["claim_token"] == recovered_claim["claim_token"] == game_token
             status, wrong_player = request("/api/game/claim", {"game": number, "player_id": players[1]["player_id"],
                                                             "player_token": players[0]["player_token"]})
             assert status == 403, wrong_player
             status, public = request("/api/state")
-            assert submitted["claim_token"] not in json.dumps(public, ensure_ascii=False)
-            result = admin("/api/admin/game", {"game": number, "action": "results"})
+            assert game_token not in json.dumps(public, ensure_ascii=False)
+            rank = app.rank_game_participants
+            with patch.object(app, "rank_game_participants", lambda *args: rank(*args)[:1]):
+                result = admin("/api/admin/game", {"game": number, "action": "results"})
             winners = result["state"]["game"]["winners"]
             assert len(winners) == 1 and winners[0]["player_id"] == players[0]["player_id"]
-            assert "student_id" not in winners[0] and submitted["claim_token"] not in json.dumps(result["state"])
-            status, personal = request("/api/claim/status", {"claim_token": submitted["claim_token"]})
+            assert "student_id" not in winners[0] and game_token not in json.dumps(result["state"])
+            if number == 1:
+                status, won = request("/api/game/claim", quiz_player)
+                assert status == 200 and won["status"] == "won" and won["claim_token"] == game_token
+                status, lost = request("/api/game/claim", {
+                    "game": 1, "player_id": players[1]["player_id"], "player_token": players[1]["player_token"],
+                })
+                assert status == 200 and lost["status"] == "lost" and "claim_token" not in lost
+            status, personal = request("/api/claim/status", {"claim_token": game_token})
             assert status == 200 and personal["claim"]["won"]
 
         assert len(set(game_tokens + [first_token, second_token])) == 4
+        status, won = request("/api/game/claim", quiz_player)
+        assert status == 200 and won["status"] == "won" and won["claim_token"] == game_tokens[0]
         status, earlier_game = request("/api/claim/status", {"claim_token": game_tokens[0]})
         assert status == 200 and earlier_game["claim"]["won"]
         restored = load_app(root / "app.py")

@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 游戏答题</title>
+  <script>
+    const requestedGame = Number(new URLSearchParams(location.search).get('game')) || 1;
+    document.documentElement.classList.toggle('quiz-phone', requestedGame === 1);
+  </script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/quiz-mobile.css">
 </head>
 <body class="game-phone-body">
   <main class="game-phone-shell">
@@ -25,6 +30,7 @@
     <section class="game-phone-card game-wait-card" id="wait-card" hidden>
       <div class="game-wait-icon">✓</div>
       <h2 id="wait-title">加入成功</h2>
+      <strong id="quiz-wait-name" hidden></strong>
       <p id="wait-text">请抬头看大屏，等待主持人开始第一题。</p>
     </section>
 
@@ -54,11 +60,11 @@
     </div>
 
     <section class="claim-card game-claim-card" id="claim-card" hidden>
-      <h2>你的游戏领奖令牌</h2>
+      <h2 id="game-claim-title">你的游戏领奖令牌</h2>
       <p id="claim-pending" hidden>首次提交答案成功后，领奖令牌会显示在这里。</p>
       <div id="claim-details" hidden>
         <code data-claim-code></code>
-        <p>昵称可以重复，请复制或下载保存令牌。胜利后凭此令牌领奖。</p>
+        <p id="game-claim-instructions">昵称可以重复，请复制或下载保存令牌。胜利后凭此令牌领奖。</p>
         <div class="claim-actions">
           <button type="button" data-copy-claim>复制令牌</button>
           <button type="button" data-save-claim>下载保存</button>
@@ -73,15 +79,14 @@
       <h2>游戏结束</h2>
       <p id="personal-result">胜利名单已在大屏公布，快抬头看看吧！</p>
     </section>
-    <div class="message-box game-phone-message" id="message-box"></div>
+    <div class="message-box game-phone-message" id="message-box" role="status"></div>
   </main>
 
   <script src="/common.js"></script>
   <script src="/claim.js"></script>
   <script>
-    const query = new URLSearchParams(location.search);
     const fragment = new URLSearchParams(location.hash.slice(1));
-    const requestedGame = Number(query.get('game')) || 1;
+    const quizPhone = requestedGame === 1;
     const presenceToken = fragment.get('presence') || '';
     const playerKey = `ny_game_${requestedGame}`;
     let checkinToken = '';
@@ -89,10 +94,14 @@
     let playerId = localStorage.getItem(`${playerKey}_player_id`) || '';
     let joined = Boolean(playerToken && playerId);
     let joinedRun = localStorage.getItem(`${playerKey}_run`) || '';
+    let playerNickname = localStorage.getItem(`${playerKey}_nickname`) || localStorage.getItem('ny_player_nickname') || '';
     let currentQuestionIndex = -1;
     let renderedQuestionKey = '';
     let answeredQuestionIndex = Number(localStorage.getItem(`${playerKey}_answered`) || -1);
     let countdownTimer;
+    let quizOutcome = null;
+    let quizResultRequest = null;
+    let checkedInactiveScope = '';
 
     const gameHeader = document.querySelector('.game-phone-header');
     const identityCard = document.querySelector('#identity-card');
@@ -106,17 +115,29 @@
     const claimPending = document.querySelector('#claim-pending');
     const claimDetails = document.querySelector('#claim-details');
     const receiptCard = claimCard(claimElement);
+    const waitName = document.querySelector('#quiz-wait-name');
 
-    if (requestedGame === 2) {
+    if (quizPhone) {
+      document.querySelector('#name').placeholder = '输入昵称';
+      document.querySelector('#game-claim-title').textContent = '恭喜您获胜！奖品：500ml哈尔斯保温杯';
+      document.querySelector('#game-claim-instructions').textContent = '以下是您的获奖凭证';
+      for (const name of ['wait', 'question', 'winner', 'thanks']) {
+        const link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.as = 'image';
+        link.href = `/assets/quiz-mobile-${name}-v2.webp`;
+        document.head.append(link);
+      }
+    } else if (requestedGame === 2) {
       document.querySelector('#identity-title').hidden = true;
       document.querySelector('#identity-intro').textContent = '欢迎加入歌词接龙游戏，请在下方填写你的昵称：';
     }
     showIdentity(true);
-    document.querySelector('#name').value = localStorage.getItem('ny_player_nickname') || '';
+    document.querySelector('#name').value = playerNickname;
 
     function showIdentity(visible) {
       identityCard.hidden = !visible;
-      gameHeader.hidden = visible && requestedGame === 2;
+      gameHeader.hidden = quizPhone || (visible && requestedGame === 2);
     }
 
     function showGameClaim(receipt, waitingForAnswer = false) {
@@ -140,7 +161,7 @@
         checkinToken = response.checkin_token;
         joinButton.disabled = false;
         joinButton.textContent = '加入游戏';
-        messageBox.textContent = '现场验证成功，请填写信息加入游戏。';
+        messageBox.textContent = quizPhone ? '' : '现场验证成功，请填写信息加入游戏。';
       } catch (error) {
         joinButton.textContent = '二维码已过期，请重新扫描';
         messageBox.textContent = error.message;
@@ -158,13 +179,15 @@
         }) });
         playerToken = response.player_token;
         playerId = response.player_id;
+        playerNickname = name;
         joined = true;
         localStorage.setItem('ny_player_nickname', name);
         localStorage.setItem(`${playerKey}_player`, playerToken);
         localStorage.setItem(`${playerKey}_player_id`, playerId);
+        localStorage.setItem(`${playerKey}_nickname`, name);
         joinedRun = response.game.run_id;
         localStorage.setItem(`${playerKey}_run`, joinedRun);
-        messageBox.textContent = '加入成功！';
+        messageBox.textContent = quizPhone ? '' : '加入成功！';
         renderGame(response.game);
       } catch (error) {
         joinButton.disabled = false;
@@ -177,7 +200,7 @@
       const response = await api('/api/game/claim', { method: 'POST', body: JSON.stringify({
         game: requestedGame, player_id: playerId, player_token: playerToken, question_index: questionIndex,
       }) });
-      if (response.claim_token) {
+      if (!quizPhone && response.claim_token) {
         const receipt = saveClaim(`game${requestedGame}`, response.run_id, response.claim_token,
           response.name || document.querySelector('#name').value.trim(), playerId);
         if (joined && joinedRun === response.run_id) {
@@ -198,31 +221,46 @@
         messageBox.textContent = '请先填写或选择答案。';
         return;
       }
+      const submittedQuestion = currentQuestionIndex;
+      const submittingRun = joinedRun;
       answerButton.disabled = true;
       messageBox.textContent = '正在提交……';
       try {
         const response = await api('/api/game/answer', { method: 'POST', body: JSON.stringify({
           game: requestedGame, player_id: playerId, player_token: playerToken,
-          question_index: currentQuestionIndex, answer,
+          question_index: submittedQuestion, answer,
         }) });
-        answeredQuestionIndex = currentQuestionIndex;
+        if (joinedRun !== submittingRun) return;
+        answeredQuestionIndex = submittedQuestion;
         localStorage.setItem(`${playerKey}_answered`, String(answeredQuestionIndex));
-        if (response.claim_token) {
+        if (!quizPhone && response.claim_token) {
           const receipt = saveClaim(`game${requestedGame}`, response.run_id || joinedRun, response.claim_token,
             document.querySelector('#name').value.trim(), playerId);
           showGameClaim(receipt);
           receiptCard.status('已获得领奖令牌，请妥善保存。');
         }
-        messageBox.textContent = '提交成功，请保存领奖令牌并等待下一题。';
+        messageBox.textContent = quizPhone ? '' : '提交成功，请保存领奖令牌并等待下一题。';
+        if (quizPhone && state.value?.mode === 'game' && state.value.active_game === 1
+          && (state.value.game.phase !== 'question' || state.value.game.question_index !== submittedQuestion)) {
+          renderGame(state.value.game);
+          return;
+        }
         showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
       } catch (error) {
+        if (joinedRun !== submittingRun) return;
         try {
-          const recovery = await recoverClaim(currentQuestionIndex);
+          const recovery = await recoverClaim(submittedQuestion);
           if (recovery?.submitted) {
-            answeredQuestionIndex = currentQuestionIndex;
+            if (joinedRun !== submittingRun) return;
+            answeredQuestionIndex = submittedQuestion;
             localStorage.setItem(`${playerKey}_answered`, String(answeredQuestionIndex));
-            messageBox.textContent = '答案已提交，领奖令牌已找回。';
-            showWaiting('答案已提交', '请保存令牌，等待下一题。');
+            messageBox.textContent = quizPhone ? '' : '答案已提交，领奖令牌已找回。';
+            if (quizPhone && state.value?.mode === 'game' && state.value.active_game === 1
+              && (state.value.game.phase !== 'question' || state.value.game.question_index !== submittedQuestion)) {
+              renderGame(state.value.game);
+              return;
+            }
+            showWaiting('答案已提交', quizPhone ? '请抬头看大屏，等待下一题。' : '请保存令牌，等待下一题。');
             return;
           }
         } catch (_) {}
@@ -231,7 +269,8 @@
       }
     });
 
-    function showWaiting(title, text) {
+    function showWaiting(title, text, nickname = '') {
+      clearInterval(countdownTimer);
       document.body.classList.remove('game-question-mode');
       document.querySelector('#phone-timer').hidden = true;
       showIdentity(false);
@@ -240,6 +279,47 @@
       waitCard.hidden = false;
       document.querySelector('#wait-title').textContent = title;
       document.querySelector('#wait-text').textContent = text;
+      waitName.hidden = !nickname;
+      waitName.textContent = nickname;
+    }
+
+    function showQuizOutcome(receipt) {
+      const alreadyShowing = quizOutcome?.receipt === receipt
+        && (receipt ? !claimElement.hidden : !resultCard.hidden);
+      quizOutcome = { receipt };
+      if (alreadyShowing) return;
+      clearInterval(countdownTimer);
+      document.body.classList.remove('game-question-mode');
+      document.querySelector('#phone-timer').hidden = true;
+      showIdentity(false);
+      waitCard.hidden = true;
+      questionCard.hidden = true;
+      resultCard.hidden = Boolean(receipt);
+      document.querySelector('#personal-result').textContent = '感谢您的参与，本轮游戏已结束';
+      messageBox.textContent = '';
+      showGameClaim(receipt);
+      window.scrollTo(0, 0);
+    }
+
+    async function fetchQuizOutcome() {
+      if (!joined || quizResultRequest || quizOutcome) return;
+      const runId = joinedRun;
+      const participantId = playerId;
+      const request = recoverClaim();
+      quizResultRequest = request;
+      try {
+        const result = await request;
+        if (joinedRun !== runId || playerId !== participantId) return;
+        if (result?.status === 'won' && result.run_id === runId && result.claim_token) {
+          showQuizOutcome(saveClaim('game1', runId, result.claim_token, result.name || playerNickname, participantId));
+        } else if (result?.status === 'lost') {
+          showQuizOutcome(null);
+        }
+      } catch (error) {
+        if (joinedRun === runId && playerId === participantId) messageBox.textContent = error.message;
+      } finally {
+        if (quizResultRequest === request) quizResultRequest = null;
+      }
     }
 
     function renderGamePrompt(element, question) {
@@ -363,6 +443,8 @@
       document.querySelector('#game-title').textContent = game.title;
       if (joined && joinedRun && joinedRun !== game.run_id) {
         joined = false;
+        quizOutcome = null;
+        checkedInactiveScope = '';
         renderedQuestionKey = '';
         answeredQuestionIndex = -1;
         playerToken = '';
@@ -379,15 +461,28 @@
         establishCheckin();
       }
       const currentReceipt = findSavedClaim(`game${requestedGame}`, game.run_id);
-      const canViewResult = game.phase === 'results' && Boolean(currentReceipt);
+      if (quizPhone && game.phase === 'results') {
+        const winner = game.winners.find((item) => item.player_id === (playerId || currentReceipt?.participantId));
+        if (winner && currentReceipt?.participantId === winner.player_id) {
+          showQuizOutcome(quizOutcome?.receipt || currentReceipt);
+        } else if (winner && joined) {
+          if (quizOutcome && !quizOutcome.receipt) quizOutcome = null;
+          showWaiting('正在确认获胜凭证', '请稍候。');
+          fetchQuizOutcome();
+        } else if (joined) {
+          showQuizOutcome(null);
+        }
+        return;
+      }
+      const canViewResult = !quizPhone && game.phase === 'results' && Boolean(currentReceipt);
       const showQuestionSurface = joined && ((game.phase === 'question' && game.question && answeredQuestionIndex !== game.question_index) || (game.phase === 'reveal' && game.question));
       document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
       if (!joined && !canViewResult) {
         showGameClaim(null);
         return;
       }
-      const receipt = currentReceipt || latestSavedClaim(`game${requestedGame}`);
-      const waitingForAnswer = game.phase !== 'finished' && game.phase !== 'results';
+      const receipt = quizPhone ? null : currentReceipt || latestSavedClaim(`game${requestedGame}`);
+      const waitingForAnswer = !quizPhone && game.phase !== 'finished' && game.phase !== 'results';
       showGameClaim(receipt, waitingForAnswer);
       if (receipt) receiptCard.status(currentReceipt ? '已获得领奖令牌，请妥善保存。' : '这是之前场次保存的令牌，请妥善保留。');
       if (game.phase !== 'question' && game.phase !== 'reveal') clearInterval(countdownTimer);
@@ -400,6 +495,7 @@
         document.querySelector('#personal-result').textContent = winner ? '恭喜你获得本轮游戏胜利！请出示领奖令牌。' : '本轮未获胜，感谢参与！';
         if (currentReceipt) receiptCard.status(winner ? '你已获得游戏胜利，请出示令牌领奖。' : '本轮未获胜。');
       } else if (game.phase === 'finished') showWaiting('答题结束', '全部题目已完成，请等待现场公布胜利名单。');
+      else if (quizPhone && game.phase === 'lobby') showWaiting('欢迎你', '你已经成功加入游戏，请等待游戏开启。', playerNickname);
       else showWaiting('加入成功', game.phase === 'lobby' ? '请抬头看大屏，等待主持人开始第一题。' : '本轮游戏尚未开始，请等待现场指引。');
     }
 
@@ -409,7 +505,17 @@
 
     subscribe((value) => {
       if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
-      else {
+      else if (quizPhone) {
+        if (quizOutcome) showQuizOutcome(quizOutcome.receipt);
+        else if (joined) {
+          const scope = `${value.mode}:${value.mode === 'game' ? value.active_game : value.active_round}`;
+          if (scope !== checkedInactiveScope) {
+            checkedInactiveScope = scope;
+            showWaiting('游戏已结束', '正在确认本轮结果。');
+            fetchQuizOutcome();
+          }
+        }
+      } else {
         const receipt = latestSavedClaim(`game${requestedGame}`);
         if (receipt) {
           showWaiting('游戏已结束', '你的领奖令牌保存在下方，请按现场指引核验。');
@@ -420,7 +526,7 @@
     });
     fetchState().then((value) => {
       if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
-      if (joined && !findSavedClaim(`game${requestedGame}`, joinedRun)) {
+      if (!quizPhone && joined && !findSavedClaim(`game${requestedGame}`, joinedRun)) {
         recoverClaim().then(() => {
           if (state.value?.mode === 'game' && state.value.active_game === requestedGame) renderGame(state.value.game);
         }).catch(() => {});

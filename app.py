@@ -129,6 +129,7 @@ def initial_game(number):
         "answers": {},
         "submitted_count": 0,
         "winners": [],
+        "results_published": False,
     }
 
 
@@ -979,7 +980,10 @@ class Handler(BaseHTTPRequestHandler):
             key = str(question_index)
             answers = game["answers"].setdefault(player_id, {})
             if key in answers:
-                self.send_json({"ok": True, "already_submitted": True, "claim_token": participant.get("claim_token", "")})
+                result = {"ok": True, "already_submitted": True, "run_id": game["run_id"]}
+                if number == 2:
+                    result["claim_token"] = participant.get("claim_token", "")
+                self.send_json(result)
                 return
             if state["mode"] != "game" or state["active_game"] != number or game["phase"] != "question":
                 self.send_json({"error": "当前没有正在作答的题目"}, HTTPStatus.CONFLICT)
@@ -1032,8 +1036,11 @@ class Handler(BaseHTTPRequestHandler):
                 participant["claim_token"] = token
                 state["claims"][token] = claim
             game["submitted_count"] += 1
+            result = {"ok": True, "run_id": game["run_id"]}
+            if number == 2:
+                result["claim_token"] = token
         emit(0.25)
-        self.send_json({"ok": True, "claim_token": token, "run_id": game["run_id"]})
+        self.send_json(result)
 
     def game_claim(self, body):
         number = game_number(body.get("game"))
@@ -1042,14 +1049,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "答题身份已失效"}, HTTPStatus.FORBIDDEN)
             return
         with state_lock:
-            claim = next((item for item in state["claims"].values()
-                          if item["kind"] == "game" and item["number"] == number and item["participant_id"] == player_id), None)
             game = state["games"][str(number)]
+            participant = game["participants"].get(player_id)
+            if participant:
+                claim = state["claims"].get(participant.get("claim_token"))
+            else:
+                claim = next((item for item in state["claims"].values()
+                              if item["kind"] == "game" and item["number"] == number and item["participant_id"] == player_id), None)
             submitted = bool(claim and claim["run_id"] == game["run_id"]
                              and str(body.get("question_index")) in game["answers"].get(player_id, {}))
-            self.send_json({"ok": True, "claim_token": claim["token"] if claim else "",
-                            "run_id": claim["run_id"] if claim else "", "name": claim["name"] if claim else "",
-                            "submitted": submitted})
+            result = {"ok": True, "run_id": claim["run_id"] if claim else game["run_id"],
+                      "name": claim["name"] if claim else "", "submitted": submitted}
+            if number == 1:
+                if claim and claim.get("won"):
+                    result.update({"status": "won", "claim_token": claim["token"]})
+                elif not participant or game["phase"] == "results" or game.get("results_published"):
+                    result["status"] = "lost"
+                else:
+                    result["status"] = "pending"
+            else:
+                result["claim_token"] = claim["token"] if claim else ""
+            self.send_json(result)
 
     def control_game(self, body):
         number = game_number(body.get("game"))
@@ -1094,6 +1114,7 @@ class Handler(BaseHTTPRequestHandler):
                     state["claims"][token]["won"] = True
                     state["claims"][token]["prize"] = "游戏胜利"
                 game["phase"] = "results"
+                game["results_published"] = True
                 state["last_event"] = f"《{game['title']}》公布胜利名单"
             persist()
         emit()
