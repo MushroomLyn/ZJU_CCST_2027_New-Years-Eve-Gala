@@ -48,7 +48,10 @@
         </section>
         <aside class="panel admin-panel">
           <h2>观众扫码入口</h2>
-          <div class="qr-wrap"><img id="qr" alt="观众扫码入口"></div>
+          <div class="qr-wrap">
+            <img id="qr" alt="观众扫码入口" hidden>
+            <span id="admin-qr-status" style="color: #333; text-align: center">扫码暂未开放</span>
+          </div>
           <p class="qr-caption">当前轮次：<span id="qr-round">新年祝福</span></p>
           <p><a id="join-link" style="color: var(--gold-bright); word-break: break-all"></a></p>
         </aside>
@@ -62,27 +65,25 @@
     if (token) localStorage.setItem('ny_admin_token', token);
     const headers = { 'X-Admin-Token': token || '' };
     const feedback = document.querySelector('#feedback');
+    const qr = document.querySelector('#qr');
+    const qrStatus = document.querySelector('#admin-qr-status');
+    const joinLink = document.querySelector('#join-link');
     let latest;
-    let adminQrInFlight = false;
-
-    async function refreshAdminQr(scope) {
-      if (adminQrInFlight) return;
-      adminQrInFlight = true;
-      try {
-        const url = typeof scope === 'string' && scope.startsWith('game')
-          ? `/api/screen/presence?scope=${scope}`
-          : `/api/screen/presence?round=${scope}`;
-        const response = await api(url, { headers });
-        const link = location.origin + response.path;
-        document.querySelector('#join-link').textContent = link;
-        document.querySelector('#join-link').href = link;
-        document.querySelector('#qr').src = qrUrl(link);
-      } catch (error) {
-        feedback.textContent = error.message;
-      } finally {
-        adminQrInFlight = false;
+    const updateAdminQr = createPresenceQr(headers, (_, link, message) => {
+      qr.hidden = !link;
+      qrStatus.hidden = Boolean(link);
+      joinLink.textContent = link || '';
+      if (link) {
+        if (joinLink.getAttribute('href') !== link) {
+          qr.src = qrUrl(link);
+          joinLink.href = link;
+        }
+      } else {
+        qr.removeAttribute('src');
+        joinLink.removeAttribute('href');
+        qrStatus.textContent = message;
       }
-    }
+    });
 
     function render(value) {
       latest = value;
@@ -91,7 +92,10 @@
       document.querySelector('#current-round').textContent = gameMode ? `游戏 ${value.active_game} · ${value.game.title}` : `${value.active_round} · ${round.prize} · ${round.title}`;
       document.querySelector('#current-status').textContent = gameMode ? value.game.phase : (value.collecting ? '收集中' : '已暂停');
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
-      refreshAdminQr(gameMode ? `game${value.active_game}` : value.active_round);
+      const scope = gameMode
+        ? (['lobby', 'question'].includes(value.game.phase) ? `game${value.active_game}` : null)
+        : (value.collecting && !round.draw_complete ? `round${value.active_round}` : null);
+      updateAdminQr(scope, gameMode ? value.game.run_id : value.round_one_run_id);
       const drawButton = document.querySelector('#draw');
       const firstRound = value.rounds['1'];
       const completed = firstRound.batches_drawn || 0;
@@ -151,7 +155,6 @@
     document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单、观众令牌、领奖记录和弹幕都会清空。')) action('/api/admin/reset', {}); };
     subscribe(render);
     fetchState().then((value) => { render(value); startEvents(); });
-    setInterval(() => { if (latest) refreshAdminQr(latest.mode === 'game' ? `game${latest.active_game}` : latest.active_round); }, 15000);
     });
   </script>
 </body>

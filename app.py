@@ -668,9 +668,12 @@ class Handler(BaseHTTPRequestHandler):
                 scope = f"round{round_value}"
                 path = f"/join?round={round_value}"
             token = make_presence_token(scope)
+            bucket = int(token.partition(".")[0])
+            now = time.time()
             self.send_json({
                 "path": f"{path}#presence={token}",
-                "refresh_after": PRESENCE_BUCKET_SECONDS,
+                "refresh_after": max(0, (bucket + 1) * PRESENCE_BUCKET_SECONDS - now),
+                "expires_in": max(0, (bucket + 2) * PRESENCE_BUCKET_SECONDS - now),
             })
             return
         if parsed.path == "/api/state":

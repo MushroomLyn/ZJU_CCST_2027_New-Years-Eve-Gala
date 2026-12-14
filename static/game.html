@@ -81,6 +81,7 @@
     const presenceToken = fragment.get('presence') || '';
     const playerKey = `ny_game_${requestedGame}`;
     let checkinToken = '';
+    let checkingIn = false;
     let playerToken = localStorage.getItem(`${playerKey}_player`) || '';
     let playerId = localStorage.getItem(`${playerKey}_player_id`) || '';
     let joined = Boolean(playerToken && playerId);
@@ -133,18 +134,23 @@
         messageBox.textContent = '该入口没有现场凭证，请扫描活动现场大屏上的动态二维码。';
         return;
       }
+      if (checkingIn) return;
+      checkingIn = true;
+      checkinToken = '';
+      joinButton.disabled = true;
+      joinButton.textContent = '正在验证现场二维码……';
       try {
-        const response = await api('/api/presence/checkin', {
-          method: 'POST',
-          body: JSON.stringify({ scope: gameScope, presence_token: presenceToken }),
-        });
+        const response = await checkinWithRetry({ scope: gameScope, presence_token: presenceToken });
         checkinToken = response.checkin_token;
         joinButton.disabled = false;
         joinButton.textContent = '加入游戏';
         messageBox.textContent = '';
       } catch (error) {
-        joinButton.textContent = '二维码已过期，请重新扫描';
-        messageBox.textContent = error.message;
+        const failure = checkinFailure(error);
+        joinButton.textContent = failure.button;
+        messageBox.textContent = failure.message;
+      } finally {
+        checkingIn = false;
       }
     }
 
@@ -477,10 +483,10 @@
         }
       }
     });
+    if (!joined && presenceToken) establishCheckin();
     fetchState().then((value) => {
-      if (!joined && value.mode === 'game' && value.active_game === requestedGame) establishCheckin();
-      startEvents();
-    });
+      if (!joined && !presenceToken && value.mode === 'game' && value.active_game === requestedGame) establishCheckin();
+    }).catch(() => {}).finally(startEvents);
   </script>
 </body>
 </html>

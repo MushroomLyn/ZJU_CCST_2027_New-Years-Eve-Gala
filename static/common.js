@@ -51,7 +51,89 @@ function api(path, options = {}) {
     ...options,
   }).then(async (response) => {
     const value = await response.json();
-    if (!response.ok) throw new Error(value.error || '请求失败');
+    if (!response.ok) throw Object.assign(new Error(value.error || '请求失败'), { status: response.status });
     return value;
   });
+}
+
+function createPresenceQr(headers, render) {
+  let current = null;
+  let refreshTimer;
+  let expiryTimer;
+
+  async function refresh(context) {
+    const request = new AbortController();
+    context.request = request;
+    const startedAt = performance.now();
+    const timeout = setTimeout(() => request.abort(), 6000);
+    let nextDelay = 1800;
+    try {
+      const query = context.scope.startsWith('game')
+        ? `scope=${context.scope}` : `round=${context.scope.slice(5)}`;
+      const value = await api(`/api/screen/presence?${query}`, {
+        headers, cache: 'no-store', signal: request.signal,
+      });
+      if (current !== context) return;
+
+      const validMs = (value.expires_in ?? 30) * 1000 - (performance.now() - startedAt);
+      if (validMs <= 0) return;
+      clearTimeout(expiryTimer);
+      context.hasCode = true;
+      render(context.scope, location.origin + value.path);
+      expiryTimer = setTimeout(() => {
+        if (current !== context) return;
+        context.hasCode = false;
+        render(context.scope, '', '二维码正在刷新，请稍候');
+      }, validMs);
+      nextDelay = Math.max(500, value.refresh_after * 1000 + 250);
+    } catch (error) {
+      if (current !== context) return;
+      if (!context.hasCode) {
+        render(context.scope, '', error.status === 401 ? error.message : '二维码连接暂时不稳定，正在重试');
+      }
+      if (error.status === 401) nextDelay = null;
+    } finally {
+      clearTimeout(timeout);
+      if (current === context && nextDelay !== null) {
+        refreshTimer = setTimeout(() => refresh(context), nextDelay);
+      }
+    }
+  }
+
+  return (scope, runId = '') => {
+    if ((!scope && !current) || (current?.scope === scope && current.runId === runId)) return;
+    current?.request?.abort();
+    clearTimeout(refreshTimer);
+    clearTimeout(expiryTimer);
+    current = scope ? { scope, runId, hasCode: false } : null;
+    render(scope, '', scope ? '正在生成现场二维码…' : '扫码暂未开放');
+    if (current) refresh(current);
+  };
+}
+
+async function checkinWithRetry(body) {
+  for (const delay of [0, 600, 1400]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay + Math.random() * 300));
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 5000);
+    try {
+      return await api('/api/presence/checkin', {
+        method: 'POST', body: JSON.stringify(body), signal: request.signal,
+      });
+    } catch (error) {
+      if ((error.status && error.status < 500) || delay === 1400) throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}
+
+function checkinFailure(error) {
+  if (error.status === 403) {
+    return { button: '二维码已过期，请重新扫描', message: error.message };
+  }
+  if (error.status === 409) {
+    return { button: '本环节暂未开放扫码', message: error.message };
+  }
+  return { button: '验证失败，请刷新重试', message: '连接暂时不稳定，请刷新页面重试。' };
 }

@@ -27,7 +27,7 @@
         <p class="round-one-subtitle">即可参与抽奖</p>
         <div class="round-one-qr-wrap">
           <img id="round-one-qr" alt="扫描二维码送上新年祝福">
-          <div class="round-one-qr-status" id="round-one-qr-status" hidden></div>
+          <div class="round-one-qr-status" id="round-one-qr-status">扫码暂未开放</div>
         </div>
       </section>
       <section class="round-one-winner-panel" id="round-one-winner-panel" hidden>
@@ -58,7 +58,7 @@
         </div>
         <div class="game-lobby-qr">
           <img id="game-qr" alt="扫描二维码参与游戏">
-          <div class="round-one-qr-status" id="game-qr-status" hidden></div>
+          <div class="round-one-qr-status" id="game-qr-status">扫码暂未开放</div>
         </div>
       </section>
 
@@ -156,78 +156,38 @@
     if (suppliedDisplayToken) localStorage.setItem('ny_screen_token', suppliedDisplayToken);
     const displayToken = suppliedDisplayToken || localStorage.getItem('ny_screen_token') || '';
     if (suppliedDisplayToken) history.replaceState(null, '', location.pathname + location.search);
-    let qrRefreshInFlight = false;
-    let qrLastRefresh = 0;
-    let qrLastRound = 0;
-    let gameQrLastScope = '';
     let gameCountdownTimer;
 
-    async function refreshDynamicQr(roundNumber, force = false) {
-      if (!displayToken) {
-        roundOneQr.hidden = true;
-        roundOneQrStatus.hidden = false;
-        roundOneQrStatus.textContent = '请使用现场大屏专用链接';
-        return;
-      }
-      if (qrRefreshInFlight) return;
-      if (!force && qrLastRound === roundNumber && Date.now() - qrLastRefresh < 10000) return;
-      qrRefreshInFlight = true;
-      try {
-        const response = await fetch(`/api/screen/presence?round=${roundNumber}`, {
-          cache: 'no-store',
-          headers: { 'X-Screen-Token': displayToken },
-        });
-        const value = await response.json();
-        if (!response.ok) throw new Error(value.error || '现场二维码加载失败');
-        const target = location.origin + value.path;
-        if (roundOneQr.dataset.target !== target) {
-          roundOneQr.dataset.target = target;
-          const background = roundNumber === 1 ? 'ba0e14' : '8d0000';
-          roundOneQr.src = qrUrl(target, { dark: 'f7f6dc', light: background, margin: 0 });
+    function renderPresenceQr(scope, target, message) {
+      const targetsGame = scope?.startsWith('game');
+      for (const [isGame, image, status] of [
+        [false, roundOneQr, roundOneQrStatus],
+        [true, gameQr, gameQrStatus],
+      ]) {
+        const isTarget = scope && targetsGame === isGame;
+        if (isTarget && target) {
+          if (image.dataset.target !== target) {
+            const colors = isGame
+              ? { dark: '8d0000', light: 'f7f6dc' }
+              : { dark: 'f7f6dc', light: scope === 'round1' ? 'ba0e14' : '8d0000' };
+            image.src = qrUrl(target, { ...colors, margin: 0 });
+            image.dataset.target = target;
+          }
+          image.hidden = false;
+          status.hidden = true;
+        } else {
+          image.hidden = true;
+          image.removeAttribute('src');
+          delete image.dataset.target;
+          status.textContent = isTarget ? message : '扫码暂未开放';
+          status.hidden = false;
         }
-        roundOneQr.hidden = false;
-        roundOneQrStatus.hidden = true;
-        qrLastRound = roundNumber;
-        qrLastRefresh = Date.now();
-      } catch (error) {
-        roundOneQr.hidden = true;
-        roundOneQrStatus.hidden = false;
-        roundOneQrStatus.textContent = error.message;
-      } finally {
-        qrRefreshInFlight = false;
       }
     }
 
-    async function refreshGameQr(gameNumber, force = false) {
-      const scope = `game${gameNumber}`;
-      if (!displayToken) {
-        gameQr.hidden = true;
-        gameQrStatus.hidden = false;
-        gameQrStatus.textContent = '请使用现场大屏专用链接';
-        return;
-      }
-      if (qrRefreshInFlight) return;
-      if (!force && gameQrLastScope === scope && Date.now() - qrLastRefresh < 10000) return;
-      qrRefreshInFlight = true;
-      try {
-        const response = await fetch(`/api/screen/presence?scope=${scope}`, { cache: 'no-store', headers: { 'X-Screen-Token': displayToken } });
-        const value = await response.json();
-        if (!response.ok) throw new Error(value.error || '现场二维码加载失败');
-        const target = location.origin + value.path;
-        if (gameQr.dataset.target !== target) {
-          gameQr.dataset.target = target;
-          gameQr.src = qrUrl(target, { dark: '8d0000', light: 'f7f6dc', margin: 0 });
-        }
-        gameQr.hidden = false;
-        gameQrStatus.hidden = true;
-        gameQrLastScope = scope;
-        qrLastRefresh = Date.now();
-      } catch (error) {
-        gameQr.hidden = true;
-        gameQrStatus.hidden = false;
-        gameQrStatus.textContent = error.message;
-      } finally { qrRefreshInFlight = false; }
-    }
+    const updatePresenceQr = displayToken
+      ? createPresenceQr({ 'X-Screen-Token': displayToken }, renderPresenceQr)
+      : (scope) => renderPresenceQr(scope, '', '请使用现场大屏专用链接');
 
     function renderGameScreen(value) {
       const game = value.game;
@@ -246,7 +206,6 @@
       gameResultsScreen.hidden = !isResults;
       document.querySelector('#game-round-label').textContent = `游戏环节·第${game.number === 1 ? '一' : '二'}轮`;
       document.querySelector('#game-screen-title').textContent = game.title;
-      if (!isResults) refreshGameQr(game.number);
 
       if (isQuestion) {
         const question = game.question;
@@ -375,7 +334,6 @@
       roundDesignedTopic.textContent = round.title;
       roundDesignedPrize.textContent = round.prize;
       roundOneQr.alt = giftRound ? '扫描二维码查收神秘新年道具' : (wishRound ? '扫描二维码许下新年愿望' : '扫描二维码送上新年祝福');
-      refreshDynamicQr(roundNumber);
       renderRoundOneFeed(roundMessages);
       const displayBatch = roundNumber === 1 ? Math.max(0, ...roundWinners.map((item) => item.batch || 1)) : 0;
       const displayWinners = roundNumber === 1 ? roundWinners.filter((item) => (item.batch || 1) === displayBatch) : roundWinners;
@@ -396,6 +354,10 @@
 
     function render(value) {
       const gameMode = value.mode === 'game';
+      const scope = gameMode
+        ? (value.game.phase === 'lobby' ? `game${value.active_game}` : null)
+        : (value.collecting && !value.rounds[String(value.active_round)]?.draw_complete ? `round${value.active_round}` : null);
+      updatePresenceQr(scope, gameMode ? value.game.run_id : value.round_one_run_id);
       const designedRound = value.active_round === 1 || value.active_round === 2 || value.active_round === 3;
       document.body.classList.remove('screen-loading');
       document.body.classList.toggle('round-one-mode', designedRound || gameMode);
@@ -434,11 +396,6 @@
 
     subscribe(render);
     fetchState().then(startEvents);
-    setInterval(() => {
-      if (!state.value) return;
-      if (state.value.mode === 'game') refreshGameQr(state.value.active_game, true);
-      else if (state.value.collecting) refreshDynamicQr(state.value.active_round, true);
-    }, 15000);
     });
   </script>
 </body>

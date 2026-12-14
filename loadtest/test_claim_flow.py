@@ -81,6 +81,10 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         for path in ("/screen", "/api/state"):
             with urlopen(base + path) as fresh_response:
                 assert fresh_response.headers["Cache-Control"] == "no-store"
+        status, screen_qr = request("/api/screen/presence?round=1", admin=True)
+        assert status == 200 and 0 <= screen_qr["refresh_after"] <= app.PRESENCE_BUCKET_SECONDS
+        assert abs(screen_qr["expires_in"] - screen_qr["refresh_after"] - app.PRESENCE_BUCKET_SECONDS) < .01
+        assert screen_qr["path"].startswith("/join?round=1#presence=")
         first_checkin = checkin("round1")
         status, first = request("/api/submit", {"nickname": "同名", "text": "第一份祝福", "checkin_token": first_checkin})
         assert status == 200 and "claim_token" not in first, first

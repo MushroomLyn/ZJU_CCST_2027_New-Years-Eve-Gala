@@ -159,12 +159,11 @@
         messageBox.textContent = '该入口没有现场凭证，请扫描活动现场大屏上的动态二维码。';
         return;
       }
+      const round = currentRound;
       messageBox.textContent = '正在验证现场二维码……';
       try {
-        const response = await api('/api/presence/checkin', {
-          method: 'POST',
-          body: JSON.stringify({ round: currentRound, presence_token: presenceToken }),
-        });
+        const response = await checkinWithRetry({ round, presence_token: presenceToken });
+        if (currentRound !== round) return;
         checkinToken = response.checkin_token;
         checkedInRound = currentRound;
         if (currentRound === 1 && state.value) updateForm(state.value);
@@ -172,9 +171,11 @@
         submitButton.textContent = submitLabel(currentRound);
         messageBox.textContent = currentRound === 1 ? '' : '现场验证成功，请填写信息参与抽奖。';
       } catch (error) {
+        if (currentRound !== round) return;
         submitButton.disabled = true;
-        submitButton.textContent = '二维码已过期，请重新扫描';
-        messageBox.textContent = error.message;
+        const failure = checkinFailure(error);
+        submitButton.textContent = failure.button;
+        messageBox.textContent = failure.message;
       }
     }
 
