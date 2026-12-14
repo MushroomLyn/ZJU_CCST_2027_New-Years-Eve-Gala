@@ -174,10 +174,6 @@ body.screen-loading::before { display: none; }
 .game-screen-answer img { width: 10cqw; height: 10cqw; object-fit: contain; background: #fff; }
 .game-screen-answer .game-screen-image-answer { padding: 0; border: 0; background: none; }
 .game-screen-answer.image-answer img { width: 14cqw; height: 14cqw; }
-.game-complete-screen { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 3cqh; text-align: center; }
-.game-complete-screen p { margin: 0; color: #daad88; font-size: 1.6cqw; letter-spacing: .25cqw; }
-.game-complete-screen h1 { margin: 0; color: #ffff99; font-size: 5cqw; font-weight: 400; letter-spacing: .4cqw; }
-.game-complete-screen h2 { margin: 0; color: #f7f6dc; font-size: 1.7cqw; font-weight: 400; letter-spacing: .3cqw; }
 .game-results-screen { position: absolute; inset: 0; }
 .game-screen-stage.game-round-1 .game-results-screen,
 .game-screen-stage.game-round-1.question-mode .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-results-v2.webp') center / 100% 100% no-repeat; }

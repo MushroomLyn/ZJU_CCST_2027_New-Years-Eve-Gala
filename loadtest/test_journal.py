@@ -112,5 +112,9 @@ with tempfile.TemporaryDirectory() as directory:
         assert game["phase"] == "reveal"
         scheduled.pop(0).callback()
         assert game["phase"] == "finished"
+        finished = load_app(root / "app.py").public_state()["game"]
+        assert finished["phase"] == "finished" and finished["question_index"] == 9
+        assert finished["question"]["answer"] == reset.GAME_QUESTIONS["2"][-1]["answer"]
+        assert not scheduled
 
 print("Journal recovery and ten-second lyric answer reveal checks passed")

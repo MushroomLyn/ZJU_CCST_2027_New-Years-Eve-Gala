@@ -82,12 +82,6 @@
         <div class="game-timer-track" role="progressbar" aria-label="剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="game-timer-fill" id="game-screen-timer-fill"></div></div>
       </div>
 
-      <section class="game-complete-screen" id="game-complete-screen" hidden>
-        <p>游戏环节 · <span id="game-complete-round">第一轮</span></p>
-        <h1>答题结束</h1>
-        <h2>胜利名单即将公布</h2>
-      </section>
-
       <section class="game-results-screen" id="game-results-screen" hidden>
         <div class="game-results-content">
           <h1>恭喜以下同学获得游戏胜利 <span id="game-results-caption"></span></h1>
@@ -140,7 +134,6 @@
     const gameScreenStage = document.querySelector('#game-screen-stage');
     const gameLobby = document.querySelector('#game-lobby');
     const gameQuestionScreen = document.querySelector('#game-question-screen');
-    const gameCompleteScreen = document.querySelector('#game-complete-screen');
     const gameResultsScreen = document.querySelector('#game-results-screen');
     const gameResultsContent = gameResultsScreen.querySelector('.game-results-content');
     const gameResultsCaption = document.querySelector('#game-results-caption');
@@ -238,21 +231,19 @@
 
     function renderGameScreen(value) {
       const game = value.game;
-      const isQuestion = (game.phase === 'question' || game.phase === 'reveal') && game.question;
-      const isReveal = game.phase === 'reveal';
-      const isFinished = game.phase === 'finished';
+      const isReveal = game.phase === 'reveal' || game.phase === 'finished';
+      const isQuestion = (game.phase === 'question' || isReveal) && Boolean(game.question);
+      const isLobby = game.phase === 'lobby' || game.phase === 'idle';
       const isResults = game.phase === 'results';
       gameScreenStage.classList.toggle('game-round-1', game.number === 1);
       gameScreenStage.classList.toggle('game-round-2', game.number === 2);
-      gameScreenStage.classList.toggle('lobby-mode', !isQuestion && !isFinished && !isResults);
-      gameScreenStage.classList.toggle('question-mode', Boolean(isQuestion));
+      gameScreenStage.classList.toggle('lobby-mode', isLobby);
+      gameScreenStage.classList.toggle('question-mode', isQuestion);
       gameScreenStage.classList.toggle('results-mode', isResults);
-      gameLobby.hidden = isQuestion || isFinished || isResults;
+      gameLobby.hidden = !isLobby;
       gameQuestionScreen.hidden = !isQuestion;
       document.querySelector('#game-screen-timer').hidden = !isQuestion || isReveal;
-      gameCompleteScreen.hidden = !isFinished;
       gameResultsScreen.hidden = !isResults;
-      document.querySelector('#game-complete-round').textContent = game.number === 1 ? '第一轮' : '第二轮';
       document.querySelector('#game-round-label').textContent = `游戏环节·第${game.number === 1 ? '一' : '二'}轮`;
       document.querySelector('#game-screen-title').textContent = game.title;
       if (!isResults) refreshGameQr(game.number);

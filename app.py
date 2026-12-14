@@ -357,11 +357,11 @@ def public_state():
             "submitted_count": game["submitted_count"],
             "winners": json.loads(json.dumps(game["winners"], ensure_ascii=False)),
         }
-        if game["phase"] in ("question", "reveal") and 0 <= game["question_index"] < len(GAME_QUESTIONS[game_number]):
+        if game["phase"] in ("question", "reveal", "finished") and 0 <= game["question_index"] < len(GAME_QUESTIONS[game_number]):
             question = GAME_QUESTIONS[game_number][game["question_index"]]
             public_game["question"] = {
                 key: value for key, value in question.items()
-                if key != "answer" or game["phase"] == "reveal"
+                if key != "answer" or game["phase"] in ("reveal", "finished")
             }
             public_game["question"]["duration"] = GAME_QUESTION_SECONDS
         result["game"] = public_game
