@@ -132,8 +132,7 @@ body.screen-loading::before { display: none; }
 .game-screen-stage.question-mode .game-question-screen > img,
 .game-screen-stage.question-mode .game-screen-answer { border: 0; }
 .game-screen-stage.question-mode .game-screen-answer { background: none; }
-.game-screen-stage:is(.lobby-mode, .results-mode),
-.game-screen-stage.game-round-2.question-mode { background-color: #ba0e14; }
+.game-screen-stage:is(.lobby-mode, .results-mode, .question-mode) { background-color: #ba0e14; }
 .game-screen-stage.lobby-mode .game-screen-canvas > :is(.round-one-corner, .round-one-new-year, .round-one-year) { display: none; }
 .game-screen-stage.lobby-mode.game-round-1 .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-lobby-v2.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.lobby-mode.game-round-2 .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-lobby-v2.webp') center / 100% 100% no-repeat; }
@@ -180,11 +179,13 @@ body.screen-loading::before { display: none; }
 .game-complete-screen h1 { margin: 0; color: #ffff99; font-size: 5cqw; font-weight: 400; letter-spacing: .4cqw; }
 .game-complete-screen h2 { margin: 0; color: #f7f6dc; font-size: 1.7cqw; font-weight: 400; letter-spacing: .3cqw; }
 .game-results-screen { position: absolute; inset: 0; }
-.game-screen-stage.game-round-1 .game-results-screen { background: #ba0e14 url('/assets/game-round1-results-v2.webp') center / 100% 100% no-repeat; }
+.game-screen-stage.game-round-1 .game-results-screen,
+.game-screen-stage.game-round-1.question-mode .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-results-v2.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.game-round-2 .game-results-screen,
 .game-screen-stage.game-round-2.question-mode .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-results-v2.webp') center / 100% 100% no-repeat; }
-.game-round-2.question-mode .game-question-screen { top: 17%; }
-.game-round-2.question-mode .game-screen-timer { bottom: 5.5cqh; }
+.game-screen-stage.question-mode .game-question-screen { top: 17%; }
+.game-screen-stage.question-mode .game-screen-timer { bottom: 5.5cqh; }
+.game-round-1.question-mode .game-question-screen h1 { margin-block: 2cqh; }
 .game-no-winner { grid-column: 1 / -1; align-self: center; color: #ffff99; text-align: center; font-size: 1.4cqw; }
 
 .game-phone-body { min-height: 100vh; font-family: DengXian, "等线", "PingFang SC", "Microsoft YaHei", sans-serif; }
