@@ -322,7 +322,8 @@ button { cursor: pointer; }
   aspect-ratio: 1125 / 1842;
   background: var(--lottery-red) url("/assets/lottery-round1-join-v2.webp") center top / 100% auto no-repeat;
 }
-.lottery-mobile .join-page :is(#entry-form, #message-box, #claim-card) { margin-inline: 3.2% 4%; }
+.lottery-mobile .join-page :is(#entry-form, #message-box, #open-claim, #claim-card) { margin-inline: 3.2% 4%; }
+.lottery-mobile #open-claim { margin-top: 12px; }
 .lottery-mobile #entry-form {
   padding: 12px 3.5% 3px;
   border: 2px solid var(--lottery-cream);

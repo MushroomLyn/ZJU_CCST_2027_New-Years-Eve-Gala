@@ -31,6 +31,7 @@
           <p id="gift-description"></p>
           <strong>神秘新年道具已查收，你已自动参与本轮抽奖！</strong>
         </section>
+        <button class="control" id="open-claim" type="button" aria-controls="claim-card" hidden>查看已保存的领奖令牌</button>
         <section class="claim-card" id="claim-card" hidden>
           <h2>你的三等奖抽奖令牌</h2>
           <code data-claim-code></code>
@@ -80,6 +81,7 @@
     const studentField = document.querySelector('#student-field');
     const studentInput = document.querySelector('#student-id');
     const entryForm = document.querySelector('#entry-form');
+    const openClaim = document.querySelector('#open-claim');
     const receiptCard = claimCard(document.querySelector('#claim-card'));
     let currentRound = requestedRound;
     updateJoinLayout(currentRound === 1);
@@ -88,6 +90,12 @@
     }
     let checkinToken = '';
     let checkedInRound = 0;
+    let claimOpened = false;
+
+    openClaim.addEventListener('click', () => {
+      claimOpened = true;
+      renderClaim(state.value);
+    });
 
     function updateJoinLayout(nicknameRound) {
       document.documentElement.classList.toggle('lottery-mobile', nicknameRound);
@@ -138,10 +146,15 @@
         : nicknameRound ? '<li>昵称可以重复，无需填写学号</li><li>发送祝福后获得唯一令牌</li><li>请保存令牌，中奖后凭令牌领奖</li>'
         : '<li>姓名和学号需与学院名单匹配</li><li>每位同学可以发送多条内容</li><li>愿望会按先来后到滚动展示</li>';
       if (!giftRound) giftResult.hidden = true;
+      renderClaim(value);
+    }
+
+    function renderClaim(value) {
       const currentReceipt = findSavedClaim('round1', value.round_one_run_id);
       const receipt = currentReceipt || latestSavedClaim('round1');
-      receiptCard.show(receipt);
-      if (receipt) {
+      openClaim.hidden = !receipt || claimOpened;
+      receiptCard.show(claimOpened ? receipt : null);
+      if (receipt && claimOpened) {
         if (!currentReceipt) {
           receiptCard.status('这是之前场次保存的令牌。本场需要重新发送祝福领取新令牌。');
         } else {
@@ -197,6 +210,8 @@
         } else if (currentRound === 1) {
           try { localStorage.setItem('ny_player_nickname', nameInput.value.trim()); } catch (_) {}
           const receipt = saveClaim('round1', response.run_id, response.claim_token, nameInput.value.trim(), response.participant_id);
+          claimOpened = true;
+          openClaim.hidden = true;
           receiptCard.show(receipt);
           receiptCard.status('已参与抽奖，请等待开奖结果。');
           messageBox.textContent = '发送成功！请复制或下载保存你的领奖令牌。';
