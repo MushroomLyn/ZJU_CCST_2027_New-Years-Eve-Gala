@@ -2,6 +2,7 @@
   --game-mobile-red: #ba0e14;
   --game-mobile-cream: #f7f6dc;
   --game-mobile-gold: #ffc154;
+  --mobile-controls-cutoff: 80%;
 }
 .game-phone-theme[data-game="1"] {
   --mobile-entry-art: url("/assets/quiz-mobile-entry-v2.webp");
@@ -13,9 +14,10 @@
 .game-phone-theme[data-game="2"] {
   --mobile-entry-art: url("/assets/lyric-mobile-entry-v2.webp");
   --mobile-question-art: url("/assets/lyric-mobile-question-v2.webp");
-  --mobile-wait-art: var(--mobile-question-art);
+  --mobile-wait-art: var(--mobile-entry-art);
   --mobile-winner-art: url("/assets/lyric-mobile-winner-v2.webp");
   --mobile-thanks-art: url("/assets/lyric-mobile-thanks-v2.webp");
+  --mobile-controls-cutoff: 78.8%;
 }
 
 .game-phone-theme body { background: var(--game-mobile-red); color: var(--game-mobile-cream); }
@@ -40,12 +42,9 @@
 
 .game-phone-theme #identity-card {
   padding: 0;
-  background-image: linear-gradient(to bottom, transparent 80%, var(--game-mobile-red) 80%), var(--mobile-entry-art);
+  background-image: linear-gradient(to bottom, transparent var(--mobile-controls-cutoff), var(--game-mobile-red) var(--mobile-controls-cutoff)), var(--mobile-entry-art);
 }
 .game-phone-theme #identity-form { position: absolute; inset: 81.6% 19.5% auto; }
-.game-phone-theme[data-game="2"] #identity-card {
-  background-image: linear-gradient(to bottom, transparent 78.8%, var(--game-mobile-red) 78.8%), var(--mobile-entry-art);
-}
 .game-phone-theme[data-game="2"] #identity-form { top: 79.5%; }
 .game-phone-theme #identity-form .field { margin: 0; }
 .game-phone-theme #identity-form input {
@@ -73,11 +72,10 @@
 
 .game-phone-theme #wait-card {
   padding: 173% 8% 8%;
-  background-image: linear-gradient(to bottom, transparent 80%, var(--game-mobile-red) 80%), var(--mobile-wait-art);
+  background-image: linear-gradient(to bottom, transparent var(--mobile-controls-cutoff), var(--game-mobile-red) var(--mobile-controls-cutoff)), var(--mobile-wait-art);
 }
 .game-phone-theme[data-game="2"] #wait-card {
-  padding-top: 70%;
-  background-image: var(--mobile-wait-art);
+  padding-top: 172%;
 }
 .game-phone-theme #wait-card h2 { margin: 0; color: var(--game-mobile-cream); font-size: clamp(17px, 4.65vw, 22px); }
 .game-phone-theme #wait-card p { margin: 9px 0 0; color: var(--game-mobile-cream); font-size: 13px; }
