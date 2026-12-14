@@ -114,6 +114,7 @@
 .game-phone-theme[data-game="2"] #question-prompt.lyric-prompt {
   font-size: clamp(16px, 4.7vw, 22px);
   line-height: 1.48;
+  text-align: center;
 }
 .game-phone-theme[data-game="2"] .lyric-line { white-space: normal; }
 .game-phone-theme[data-game="2"] #song-name { color: var(--game-mobile-gold); }
