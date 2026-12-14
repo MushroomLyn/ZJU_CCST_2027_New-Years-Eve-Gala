@@ -31,7 +31,6 @@
           <p id="gift-description"></p>
           <strong>神秘新年道具已查收，你已自动参与本轮抽奖！</strong>
         </section>
-        <button class="control" id="open-claim" type="button" aria-controls="claim-card" hidden>查看已保存的领奖令牌</button>
         <section class="claim-card" id="claim-card" hidden>
           <h2>你的三等奖抽奖令牌</h2>
           <code data-claim-code></code>
@@ -81,7 +80,6 @@
     const studentField = document.querySelector('#student-field');
     const studentInput = document.querySelector('#student-id');
     const entryForm = document.querySelector('#entry-form');
-    const openClaim = document.querySelector('#open-claim');
     const receiptCard = claimCard(document.querySelector('#claim-card'));
     let currentRound = requestedRound;
     updateJoinLayout(currentRound === 1);
@@ -90,12 +88,7 @@
     }
     let checkinToken = '';
     let checkedInRound = 0;
-    let claimOpened = false;
-
-    openClaim.addEventListener('click', () => {
-      claimOpened = true;
-      renderClaim(state.value);
-    });
+    let submittedReceipt = null;
 
     function updateJoinLayout(nicknameRound) {
       document.documentElement.classList.toggle('lottery-mobile', nicknameRound);
@@ -150,21 +143,16 @@
     }
 
     function renderClaim(value) {
-      const currentReceipt = findSavedClaim('round1', value.round_one_run_id);
-      const receipt = currentReceipt || latestSavedClaim('round1');
-      openClaim.hidden = !receipt || claimOpened;
-      receiptCard.show(claimOpened ? receipt : null);
-      if (receipt && claimOpened) {
-        if (!currentReceipt) {
-          receiptCard.status('这是之前场次保存的令牌。本场需要重新发送祝福领取新令牌。');
-        } else {
-          const winner = value.winners.find((item) => item.round === 1 && item.participant_id === receipt.participantId);
-          const roundOne = value.rounds['1'];
-          receiptCard.status(winner ? '恭喜你抽中三等奖！请出示令牌领奖。'
-            : roundOne.drawn >= roundOne.max_winners ? '本轮未中奖。'
-            : '已参与抽奖，请等待开奖结果。');
-        }
+      if (!submittedReceipt || submittedReceipt.runId !== value.round_one_run_id) {
+        receiptCard.show(null);
+        return;
       }
+      receiptCard.show(submittedReceipt);
+      const winner = value.winners.some((item) => item.round === 1 && item.participant_id === submittedReceipt.participantId);
+      const roundOne = value.rounds['1'];
+      receiptCard.status(winner ? '恭喜你抽中三等奖！请出示令牌领奖。'
+        : roundOne.drawn >= roundOne.max_winners ? '本轮未中奖。'
+        : '已参与抽奖，请等待开奖结果。');
     }
 
     async function establishCheckin() {
@@ -209,10 +197,8 @@
           messageBox.textContent = response.already_received ? '你已经查收过礼物啦，这是你的礼物：' : '查收成功！';
         } else if (currentRound === 1) {
           try { localStorage.setItem('ny_player_nickname', nameInput.value.trim()); } catch (_) {}
-          const receipt = saveClaim('round1', response.run_id, response.claim_token, nameInput.value.trim(), response.participant_id);
-          claimOpened = true;
-          openClaim.hidden = true;
-          receiptCard.show(receipt);
+          submittedReceipt = saveClaim('round1', response.run_id, response.claim_token, nameInput.value.trim(), response.participant_id);
+          receiptCard.show(submittedReceipt);
           receiptCard.status('已参与抽奖，请等待开奖结果。');
           messageBox.textContent = '发送成功！请复制或下载保存你的领奖令牌。';
           text.value = '';
