@@ -31,9 +31,13 @@ MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_ANSWER_REVEAL_SECONDS = 10
-LOTTERY_BATCH_SIZES = (30, 20)
+LOTTERY_BATCH_PRIZES = (
+    ("toothbrush",) * 15 + ("dryer",) * 15,
+    ("speaker",) * 20,
+)
+LOTTERY_BATCH_SIZES = tuple(len(batch) for batch in LOTTERY_BATCH_PRIZES)
 LOTTERY_PRIZES = {
-    "toothbrush": "usmile 电动牙刷",
+    "toothbrush": "usmile电动牙刷",
     "dryer": "徕芬吹风机",
     "speaker": "猫王音箱",
 }
@@ -235,6 +239,7 @@ def restore_round_one_winners():
         and claim.get("participant_id") and claim.get("won")
     }
     winners = []
+    batch_positions = {}
     for winner in state["winners"]:
         if winner.get("round") == 1:
             if winner.get("run_id", run_id) != run_id:
@@ -244,7 +249,14 @@ def restore_round_one_winners():
                 continue
             winner["run_id"] = run_id
             winner["masked_token"] = mask_claim_token(token)
-            winner.setdefault("batch", 1)
+            batch = winner.setdefault("batch", 1)
+            position = batch_positions.get(batch, 0)
+            batch_positions[batch] = position + 1
+            claim = state["claims"][token]
+            if not claim.get("prize_id") and 1 <= batch <= len(LOTTERY_BATCH_PRIZES):
+                prizes = LOTTERY_BATCH_PRIZES[batch - 1]
+                if position < len(prizes):
+                    claim["prize_id"] = prizes[position]
         winners.append(winner)
     state["winners"] = winners
     first = state["rounds"]["1"]
@@ -1206,20 +1218,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "当前没有可抽取的参与者"}, HTTPStatus.CONFLICT)
             return
         count = min(LOTTERY_BATCH_SIZES[batch - 1], len(eligible))
-        prize_counts = body.get("prize_counts", {})
-        if not isinstance(prize_counts, dict) or any(
-            prize_id not in LOTTERY_PRIZES or type(quantity) is not int
-            or not 0 <= quantity <= LOTTERY_BATCH_SIZES[batch - 1]
-            for prize_id, quantity in prize_counts.items()
-        ):
-            self.send_json({"error": "请填写有效的奖品份数"}, HTTPStatus.BAD_REQUEST)
-            return
-        allocated = sum(prize_counts.values())
-        if allocated and allocated != LOTTERY_BATCH_SIZES[batch - 1]:
-            self.send_json({"error": f"请为本批配置共 {LOTTERY_BATCH_SIZES[batch - 1]} 份奖品"}, HTTPStatus.BAD_REQUEST)
-            return
-        prize_slots = [prize_id for prize_id, quantity in prize_counts.items() for _ in range(quantity)]
-        assigned = random.sample(prize_slots, count) if prize_slots else [""] * count
         selected = random.sample(eligible, count)
         records = [{
             "id": str(uuid.uuid4()), "round": 1, "batch": batch,
@@ -1230,12 +1228,11 @@ class Handler(BaseHTTPRequestHandler):
         previous_claims = [winner.copy() for winner in selected]
         previous_round = round_state.copy()
         previous_collecting, previous_event = state["collecting"], state["last_event"]
-        for winner, prize_id in zip(selected, assigned):
+        for winner, prize_id in zip(selected, LOTTERY_BATCH_PRIZES[batch - 1]):
             winner["won"] = True
             winner["prize"] = round_state["prize"]
             winner["batch"] = batch
-            if prize_id:
-                winner["prize_id"] = prize_id
+            winner["prize_id"] = prize_id
         state["winners"].extend(records)
         round_state["drawn"] += count
         # If the first pool has fewer than 30 people, award everyone in batch 1

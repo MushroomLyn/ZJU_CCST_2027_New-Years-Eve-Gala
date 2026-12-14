@@ -120,14 +120,15 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert len(same_round["messages"]) == 14
 
         with patch.object(app.random, "sample", lambda items, count: items[:count]):
-            draw = admin("/api/admin/draw", {"prize_counts": {"dryer": 1}})
+            draw = admin("/api/admin/draw", {})
         assert draw["winner"]["participant_id"] == first["participant_id"]
         assert "student_id" not in draw["winner"]
         expected_mask = first_token[:7] + "-***-" + first_token[-4:]
         assert draw["winner"]["masked_token"] == expected_mask
         assert first_token not in json.dumps(draw["state"], ensure_ascii=False)
         status, won = request("/api/lottery/result", credentials)
-        assert status == 200 and won["status"] == "won" and won["claim_token"] == first_token and won["prize_id"] == "dryer"
+        assert status == 200 and won["status"] == "won" and won["claim_token"] == first_token
+        assert won["prize_id"] == "toothbrush" and won["prize"] == "usmile电动牙刷"
         status, inaccessible = request("/api/lottery/result", {"participation_token": first["participant_id"]})
         assert status == 404 and "claim_token" not in inaccessible
         status, pending = request("/api/lottery/result", {"participation_token": second["participation_token"]})
@@ -224,9 +225,11 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         saved = json.loads((root / "data" / "state.json").read_text(encoding="utf-8"))
         saved["winners"][0].pop("masked_token")
         saved["winners"][0].pop("run_id", None)
+        saved["claims"][first_token].pop("prize_id")
         (root / "data" / "state.json").write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
         restored_legacy = load_app(root / "app.py")
         assert restored_legacy.public_state()["winners"][0]["masked_token"] == expected_mask
+        assert restored_legacy.state["claims"][first_token]["prize_id"] == "toothbrush"
 
         def lottery(action):
             return admin("/api/admin/round", {"round": 1, "action": action})["state"]
@@ -297,6 +300,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert not app.state["rounds"]["1"]["show_results"]
         second_batch = admin("/api/admin/draw", {"batch": 2, "run_id": run_id})
         assert len(second_batch["winners"]) == 20
+        prizes = {claim["participant_id"]: claim["prize_id"] for claim in app.state["claims"].values() if claim["won"]}
+        assert [prizes[w["participant_id"]] for w in first_batch["winners"]] == ["toothbrush"] * 15 + ["dryer"] * 15
+        assert [prizes[w["participant_id"]] for w in second_batch["winners"]] == ["speaker"] * 20
         assert len({w["participant_id"] for w in first_batch["winners"] + second_batch["winners"]}) == 50
         assert all(c["won"] for c in app.state["claims"].values() if c.get("participant_id") in
                    {w["participant_id"] for w in second_batch["winners"]})
