@@ -188,19 +188,17 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                 status, invalid_choice = request("/api/game/answer", {**payload, "answer": "无曰已是无曰遂真"})
                 assert status == 400, invalid_choice
             status, submitted = request("/api/game/answer", payload)
-            assert status == 200, submitted
+            assert status == 200 and "claim_token" not in submitted, submitted
             game_token = app.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"]
             assert game_token not in game_tokens
+            winner_credentials = {key: payload[key] for key in ("game", "player_id", "player_token")}
             if number == 1:
-                assert "claim_token" not in submitted
-                quiz_player = {key: payload[key] for key in ("game", "player_id", "player_token")}
-                status, other_answer = request("/api/game/answer", {
-                    **payload, "player_id": players[1]["player_id"], "player_token": players[1]["player_token"],
-                    "answer": "B" if answer != "B" else "A",
-                })
-                assert status == 200 and "claim_token" not in other_answer
-            else:
-                assert submitted["claim_token"] == game_token
+                quiz_player = winner_credentials
+            loser_credentials = {"game": number, "player_id": players[1]["player_id"], "player_token": players[1]["player_token"]}
+            status, other_answer = request("/api/game/answer", {
+                **payload, **loser_credentials, "answer": "B" if answer != "B" else "A",
+            })
+            assert status == 200 and "claim_token" not in other_answer
             assert app.state["games"][str(number)]["answers"][players[0]["player_id"]]["0"]["correct"]
             if number == 2:
                 with app.state_lock:
@@ -213,14 +211,10 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             assert replayed_game.state["claims"][game_token]["participant_id"] == players[0]["player_id"]
             assert replayed_game.state["games"][str(number)]["participants"][players[0]["player_id"]]["claim_token"] == game_token
             status, duplicate = request("/api/game/answer", payload)
-            assert status == 200 and duplicate["already_submitted"]
+            assert status == 200 and duplicate["already_submitted"] and "claim_token" not in duplicate
             status, recovered_claim = request("/api/game/claim", {**payload, "answer": None})
-            assert status == 200 and recovered_claim["submitted"]
-            if number == 1:
-                assert "claim_token" not in duplicate and "claim_token" not in recovered_claim
-                assert recovered_claim["status"] == "pending"
-            else:
-                assert duplicate["claim_token"] == recovered_claim["claim_token"] == game_token
+            assert status == 200 and recovered_claim["submitted"] and recovered_claim["status"] == "pending"
+            assert "claim_token" not in recovered_claim
             status, wrong_player = request("/api/game/claim", {"game": number, "player_id": players[1]["player_id"],
                                                             "player_token": players[0]["player_token"]})
             assert status == 403, wrong_player
@@ -232,13 +226,10 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             winners = result["state"]["game"]["winners"]
             assert len(winners) == 1 and winners[0]["player_id"] == players[0]["player_id"]
             assert "student_id" not in winners[0] and game_token not in json.dumps(result["state"])
-            if number == 1:
-                status, won = request("/api/game/claim", quiz_player)
-                assert status == 200 and won["status"] == "won" and won["claim_token"] == game_token
-                status, lost = request("/api/game/claim", {
-                    "game": 1, "player_id": players[1]["player_id"], "player_token": players[1]["player_token"],
-                })
-                assert status == 200 and lost["status"] == "lost" and "claim_token" not in lost
+            status, won = request("/api/game/claim", winner_credentials)
+            assert status == 200 and won["status"] == "won" and won["claim_token"] == game_token
+            status, lost = request("/api/game/claim", loser_credentials)
+            assert status == 200 and lost["status"] == "lost" and "claim_token" not in lost
             status, personal = request("/api/claim/status", {"claim_token": game_token})
             assert status == 200 and personal["claim"]["won"]
 

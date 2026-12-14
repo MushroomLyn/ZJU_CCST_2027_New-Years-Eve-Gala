@@ -980,10 +980,7 @@ class Handler(BaseHTTPRequestHandler):
             key = str(question_index)
             answers = game["answers"].setdefault(player_id, {})
             if key in answers:
-                result = {"ok": True, "already_submitted": True, "run_id": game["run_id"]}
-                if number == 2:
-                    result["claim_token"] = participant.get("claim_token", "")
-                self.send_json(result)
+                self.send_json({"ok": True, "already_submitted": True, "run_id": game["run_id"]})
                 return
             if state["mode"] != "game" or state["active_game"] != number or game["phase"] != "question":
                 self.send_json({"error": "当前没有正在作答的题目"}, HTTPStatus.CONFLICT)
@@ -1037,8 +1034,6 @@ class Handler(BaseHTTPRequestHandler):
                 state["claims"][token] = claim
             game["submitted_count"] += 1
             result = {"ok": True, "run_id": game["run_id"]}
-            if number == 2:
-                result["claim_token"] = token
         emit(0.25)
         self.send_json(result)
 
@@ -1060,15 +1055,12 @@ class Handler(BaseHTTPRequestHandler):
                              and str(body.get("question_index")) in game["answers"].get(player_id, {}))
             result = {"ok": True, "run_id": claim["run_id"] if claim else game["run_id"],
                       "name": claim["name"] if claim else "", "submitted": submitted}
-            if number == 1:
-                if claim and claim.get("won"):
-                    result.update({"status": "won", "claim_token": claim["token"]})
-                elif not participant or game["phase"] == "results" or game.get("results_published"):
-                    result["status"] = "lost"
-                else:
-                    result["status"] = "pending"
+            if claim and claim.get("won"):
+                result.update({"status": "won", "claim_token": claim["token"]})
+            elif not participant or game["phase"] == "results" or game.get("results_published"):
+                result["status"] = "lost"
             else:
-                result["claim_token"] = claim["token"] if claim else ""
+                result["status"] = "pending"
             self.send_json(result)
 
     def control_game(self, body):

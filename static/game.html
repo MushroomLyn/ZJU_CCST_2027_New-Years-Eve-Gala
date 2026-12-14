@@ -1,36 +1,29 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="game-phone-theme">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 游戏答题</title>
   <script>
-    const requestedGame = Number(new URLSearchParams(location.search).get('game')) || 1;
-    document.documentElement.classList.toggle('quiz-phone', requestedGame === 1);
+    const requestedGame = new URLSearchParams(location.search).get('game') === '2' ? 2 : 1;
+    document.documentElement.dataset.game = String(requestedGame);
   </script>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/quiz-mobile.css">
+  <link rel="stylesheet" href="/game-mobile.css">
 </head>
 <body class="game-phone-body">
   <main class="game-phone-shell">
-    <header class="game-phone-header">
-      <p id="round-label">游戏环节 · 第一轮</p>
-      <h1 id="game-title">趣味问答</h1>
-    </header>
-
     <section class="game-phone-card" id="identity-card">
-      <h2 id="identity-title">加入现场游戏</h2>
-      <p id="identity-intro">扫描现场二维码后填写昵称即可加入，无需填写姓名和学号。首次交卷成功会获得专属领奖令牌，请保存。前 30 名按答对题数优先、同分用时较短优先排名；漏答按该题完整时长计时。</p>
+      <h2 id="identity-title">加入游戏</h2>
       <form id="identity-form">
-        <div class="field"><label for="name">昵称</label><input id="name" required maxlength="24" autocomplete="off" placeholder="请输入你的昵称"></div>
+        <div class="field"><label for="name">昵称</label><input id="name" required maxlength="24" autocomplete="off" placeholder="输入昵称"></div>
         <button class="primary" id="join-button" type="submit" disabled>正在验证现场二维码……</button>
       </form>
     </section>
 
     <section class="game-phone-card game-wait-card" id="wait-card" hidden>
-      <div class="game-wait-icon">✓</div>
       <h2 id="wait-title">加入成功</h2>
-      <strong id="quiz-wait-name" hidden></strong>
+      <strong id="game-wait-name" hidden></strong>
       <p id="wait-text">请抬头看大屏，等待主持人开始第一题。</p>
     </section>
 
@@ -61,24 +54,20 @@
     </div>
 
     <section class="claim-card game-claim-card" id="claim-card" hidden>
-      <h2 id="game-claim-title">你的游戏领奖令牌</h2>
-      <p id="claim-pending" hidden>首次提交答案成功后，领奖令牌会显示在这里。</p>
-      <div id="claim-details" hidden>
+      <h2 id="game-claim-title">恭喜您获胜！</h2>
+      <div id="claim-details">
         <code data-claim-code></code>
-        <p id="game-claim-instructions">昵称可以重复，请复制或下载保存令牌。胜利后凭此令牌领奖。</p>
+        <p id="game-claim-instructions">以下是您的获奖凭证</p>
         <div class="claim-actions">
           <button type="button" data-copy-claim>复制令牌</button>
           <button type="button" data-save-claim>下载保存</button>
         </div>
-        <p data-claim-feedback></p>
-        <strong data-claim-status></strong>
+        <p data-claim-feedback role="status"></p>
       </div>
     </section>
 
     <section class="game-phone-card game-wait-card" id="result-card" hidden>
-      <div class="game-wait-icon">★</div>
-      <h2>游戏结束</h2>
-      <p id="personal-result">胜利名单已在大屏公布，快抬头看看吧！</p>
+      <h2>感谢您的参与，本轮游戏已结束</h2>
     </section>
     <div class="message-box game-phone-message" id="message-box" role="status"></div>
   </main>
@@ -87,7 +76,8 @@
   <script src="/claim.js"></script>
   <script>
     const fragment = new URLSearchParams(location.hash.slice(1));
-    const quizPhone = requestedGame === 1;
+    const isLyricGame = requestedGame === 2;
+    const gameScope = `game${requestedGame}`;
     const presenceToken = fragment.get('presence') || '';
     const playerKey = `ny_game_${requestedGame}`;
     let checkinToken = '';
@@ -100,11 +90,10 @@
     let renderedQuestionKey = '';
     let answeredQuestionIndex = Number(localStorage.getItem(`${playerKey}_answered`) || -1);
     let countdownTimer;
-    let quizOutcome = null;
-    let quizResultRequest = null;
+    let gameOutcome = null;
+    let resultRequest = null;
     let checkedInactiveScope = '';
 
-    const gameHeader = document.querySelector('.game-phone-header');
     const identityCard = document.querySelector('#identity-card');
     const waitCard = document.querySelector('#wait-card');
     const questionCard = document.querySelector('#question-card');
@@ -115,39 +104,25 @@
     const answerSubmitted = document.querySelector('#answer-submitted');
     const messageBox = document.querySelector('#message-box');
     const claimElement = document.querySelector('#claim-card');
-    const claimPending = document.querySelector('#claim-pending');
-    const claimDetails = document.querySelector('#claim-details');
     const receiptCard = claimCard(claimElement);
-    const waitName = document.querySelector('#quiz-wait-name');
+    const waitName = document.querySelector('#game-wait-name');
 
-    if (quizPhone) {
-      document.querySelector('#name').placeholder = '输入昵称';
-      document.querySelector('#game-claim-title').textContent = '恭喜您获胜！奖品：500ml哈尔斯保温杯';
-      document.querySelector('#game-claim-instructions').textContent = '以下是您的获奖凭证';
-      for (const name of ['wait', 'question', 'winner', 'thanks']) {
-        const link = document.createElement('link');
-        link.rel = 'prefetch';
-        link.as = 'image';
-        link.href = `/assets/quiz-mobile-${name}-v2.webp`;
-        document.head.append(link);
-      }
-    } else if (requestedGame === 2) {
-      document.querySelector('#identity-title').hidden = true;
-      document.querySelector('#identity-intro').textContent = '欢迎加入歌词接龙游戏，请在下方填写你的昵称：';
+    document.querySelector('#identity-title').textContent = isLyricGame ? '加入歌词接龙' : '加入趣味问答';
+    document.querySelector('#game-claim-title').textContent = isLyricGame
+      ? '恭喜您获胜！奖品：蕉下帆布包' : '恭喜您获胜！奖品：500ml哈尔斯保温杯';
+    const artPrefix = isLyricGame ? 'lyric' : 'quiz';
+    const artStates = isLyricGame ? ['question', 'winner', 'thanks'] : ['wait', 'question', 'winner', 'thanks'];
+    for (const name of artStates) {
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = 'image';
+      link.href = `/assets/${artPrefix}-mobile-${name}-v2.webp`;
+      document.head.append(link);
     }
-    showIdentity(true);
     document.querySelector('#name').value = playerNickname;
 
     function showIdentity(visible) {
       identityCard.hidden = !visible;
-      gameHeader.hidden = quizPhone || (visible && requestedGame === 2);
-    }
-
-    function showGameClaim(receipt, waitingForAnswer = false) {
-      receiptCard.show(receipt);
-      claimDetails.hidden = !receipt;
-      claimPending.hidden = Boolean(receipt) || !waitingForAnswer;
-      claimElement.hidden = !receipt && !waitingForAnswer;
     }
 
     async function establishCheckin() {
@@ -159,12 +134,12 @@
       try {
         const response = await api('/api/presence/checkin', {
           method: 'POST',
-          body: JSON.stringify({ scope: `game${requestedGame}`, presence_token: presenceToken }),
+          body: JSON.stringify({ scope: gameScope, presence_token: presenceToken }),
         });
         checkinToken = response.checkin_token;
         joinButton.disabled = false;
         joinButton.textContent = '加入游戏';
-        messageBox.textContent = quizPhone ? '' : '现场验证成功，请填写信息加入游戏。';
+        messageBox.textContent = '';
       } catch (error) {
         joinButton.textContent = '二维码已过期，请重新扫描';
         messageBox.textContent = error.message;
@@ -190,7 +165,7 @@
         localStorage.setItem(`${playerKey}_nickname`, name);
         joinedRun = response.game.run_id;
         localStorage.setItem(`${playerKey}_run`, joinedRun);
-        messageBox.textContent = quizPhone ? '' : '加入成功！';
+        messageBox.textContent = '';
         renderGame(response.game);
       } catch (error) {
         joinButton.disabled = false;
@@ -200,18 +175,9 @@
 
     async function recoverClaim(questionIndex = null) {
       if (!playerId || !playerToken) return null;
-      const response = await api('/api/game/claim', { method: 'POST', body: JSON.stringify({
+      return api('/api/game/claim', { method: 'POST', body: JSON.stringify({
         game: requestedGame, player_id: playerId, player_token: playerToken, question_index: questionIndex,
       }) });
-      if (!quizPhone && response.claim_token) {
-        const receipt = saveClaim(`game${requestedGame}`, response.run_id, response.claim_token,
-          response.name || document.querySelector('#name').value.trim(), playerId);
-        if (joined && joinedRun === response.run_id) {
-          showGameClaim(receipt);
-          receiptCard.status('已获得领奖令牌，请妥善保存。');
-        }
-      }
-      return response;
     }
 
     function lockAnswerInputs(locked) {
@@ -253,17 +219,11 @@
       lockAnswerInputs(true);
       messageBox.textContent = '正在提交……';
       try {
-        const response = await api('/api/game/answer', { method: 'POST', body: JSON.stringify({
+        await api('/api/game/answer', { method: 'POST', body: JSON.stringify({
           game: requestedGame, player_id: playerId, player_token: playerToken,
           question_index: submittedQuestion, answer,
         }) });
         if (joinedRun !== submittingRun) return;
-        if (!quizPhone && response.claim_token) {
-          const receipt = saveClaim(`game${requestedGame}`, response.run_id || joinedRun, response.claim_token,
-            document.querySelector('#name').value.trim(), playerId);
-          showGameClaim(receipt);
-          receiptCard.status('已获得领奖令牌，请妥善保存。');
-        }
         recordAnswerSubmission(submittedQuestion);
       } catch (error) {
         if (joinedRun !== submittingRun) return;
@@ -297,10 +257,10 @@
       waitName.textContent = nickname;
     }
 
-    function showQuizOutcome(receipt) {
-      const alreadyShowing = quizOutcome?.receipt === receipt
+    function showGameOutcome(receipt) {
+      const alreadyShowing = gameOutcome?.receipt === receipt
         && (receipt ? !claimElement.hidden : !resultCard.hidden);
-      quizOutcome = { receipt };
+      gameOutcome = { receipt };
       if (alreadyShowing) return;
       clearInterval(countdownTimer);
       document.body.classList.remove('game-question-mode');
@@ -309,30 +269,29 @@
       waitCard.hidden = true;
       questionCard.hidden = true;
       resultCard.hidden = Boolean(receipt);
-      document.querySelector('#personal-result').textContent = '感谢您的参与，本轮游戏已结束';
       messageBox.textContent = '';
-      showGameClaim(receipt);
+      receiptCard.show(receipt);
       window.scrollTo(0, 0);
     }
 
-    async function fetchQuizOutcome() {
-      if (!joined || quizResultRequest || quizOutcome) return;
+    async function fetchGameOutcome() {
+      if (!joined || resultRequest || gameOutcome) return;
       const runId = joinedRun;
       const participantId = playerId;
       const request = recoverClaim();
-      quizResultRequest = request;
+      resultRequest = request;
       try {
         const result = await request;
         if (joinedRun !== runId || playerId !== participantId) return;
         if (result?.status === 'won' && result.run_id === runId && result.claim_token) {
-          showQuizOutcome(saveClaim('game1', runId, result.claim_token, result.name || playerNickname, participantId));
+          showGameOutcome(saveClaim(gameScope, runId, result.claim_token, result.name || playerNickname, participantId));
         } else if (result?.status === 'lost') {
-          showQuizOutcome(null);
+          showGameOutcome(null);
         }
       } catch (error) {
         if (joinedRun === runId && playerId === participantId) messageBox.textContent = error.message;
       } finally {
-        if (quizResultRequest === request) quizResultRequest = null;
+        if (resultRequest === request) resultRequest = null;
       }
     }
 
@@ -454,11 +413,10 @@
     }
 
     function renderGame(game) {
-      document.querySelector('#round-label').textContent = `游戏环节 · 第${game.number === 1 ? '一' : '二'}轮`;
-      document.querySelector('#game-title').textContent = game.title;
       if (joined && joinedRun && joinedRun !== game.run_id) {
         joined = false;
-        quizOutcome = null;
+        joinedRun = '';
+        gameOutcome = null;
         checkedInactiveScope = '';
         renderedQuestionKey = '';
         answeredQuestionIndex = -1;
@@ -473,45 +431,32 @@
         waitCard.hidden = true;
         questionCard.hidden = true;
         resultCard.hidden = true;
+        receiptCard.show(null);
         establishCheckin();
       }
-      const currentReceipt = findSavedClaim(`game${requestedGame}`, game.run_id);
-      if (quizPhone && game.phase === 'results') {
+      if (game.phase === 'results') {
+        const currentReceipt = findSavedClaim(gameScope, game.run_id);
         const winner = game.winners.find((item) => item.player_id === (playerId || currentReceipt?.participantId));
         if (winner && currentReceipt?.participantId === winner.player_id) {
-          showQuizOutcome(quizOutcome?.receipt || currentReceipt);
+          showGameOutcome(gameOutcome?.receipt || currentReceipt);
         } else if (winner && joined) {
-          if (quizOutcome && !quizOutcome.receipt) quizOutcome = null;
+          if (gameOutcome && !gameOutcome.receipt) gameOutcome = null;
           showWaiting('正在确认获胜凭证', '请稍候。');
-          fetchQuizOutcome();
+          fetchGameOutcome();
         } else if (joined) {
-          showQuizOutcome(null);
+          showGameOutcome(null);
         }
         return;
       }
-      const canViewResult = !quizPhone && game.phase === 'results' && Boolean(currentReceipt);
+      if (!claimElement.hidden) receiptCard.show(null);
       const showQuestionSurface = joined && game.question && (game.phase === 'question' || game.phase === 'reveal');
       document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
-      if (!joined && !canViewResult) {
-        showGameClaim(null);
-        return;
-      }
-      const receipt = quizPhone ? null : currentReceipt || latestSavedClaim(`game${requestedGame}`);
-      const waitingForAnswer = !quizPhone && game.phase !== 'finished' && game.phase !== 'results';
-      showGameClaim(receipt, waitingForAnswer);
-      if (receipt) receiptCard.status(currentReceipt ? '已获得领奖令牌，请妥善保存。' : '这是之前场次保存的令牌，请妥善保留。');
-      if (game.phase !== 'question' && game.phase !== 'reveal') clearInterval(countdownTimer);
+      if (!joined) return;
       if (game.phase === 'question' && game.question) renderQuestion(game);
       else if (game.phase === 'reveal' && game.question) renderReveal(game);
-      else if (game.phase === 'results') {
-        showIdentity(false);
-        waitCard.hidden = true; questionCard.hidden = true; resultCard.hidden = false; document.querySelector('#phone-timer').hidden = true;
-        const winner = game.winners.some((item) => item.player_id === (currentReceipt?.participantId || playerId));
-        document.querySelector('#personal-result').textContent = winner ? '恭喜你获得本轮游戏胜利！请出示领奖令牌。' : '本轮未获胜，感谢参与！';
-        if (currentReceipt) receiptCard.status(winner ? '你已获得游戏胜利，请出示令牌领奖。' : '本轮未获胜。');
-      } else if (game.phase === 'finished') showWaiting('答题结束', '全部题目已完成，请等待现场公布胜利名单。');
-      else if (quizPhone && game.phase === 'lobby') showWaiting('欢迎你', '你已经成功加入游戏，请等待游戏开启。', playerNickname);
-      else showWaiting('加入成功', game.phase === 'lobby' ? '请抬头看大屏，等待主持人开始第一题。' : '本轮游戏尚未开始，请等待现场指引。');
+      else if (game.phase === 'finished') showWaiting('答题结束', '全部题目已完成，请等待现场公布胜利名单。');
+      else if (game.phase === 'lobby') showWaiting('欢迎你', '你已经成功加入游戏，请等待游戏开启。', playerNickname);
+      else showWaiting('加入成功', '本轮游戏尚未开始，请等待现场指引。');
     }
 
     function escapeHtml(value) {
@@ -520,32 +465,17 @@
 
     subscribe((value) => {
       if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
-      else if (quizPhone) {
-        if (quizOutcome) showQuizOutcome(quizOutcome.receipt);
-        else if (joined) {
-          const scope = `${value.mode}:${value.mode === 'game' ? value.active_game : value.active_round}`;
-          if (scope !== checkedInactiveScope) {
-            checkedInactiveScope = scope;
-            showWaiting('游戏已结束', '正在确认本轮结果。');
-            fetchQuizOutcome();
-          }
-        }
-      } else {
-        const receipt = latestSavedClaim(`game${requestedGame}`);
-        if (receipt) {
-          showWaiting('游戏已结束', '你的领奖令牌保存在下方，请按现场指引核验。');
-          showGameClaim(receipt);
-          receiptCard.status('令牌已保存在此浏览器，可复制或下载。');
+      else if (gameOutcome) showGameOutcome(gameOutcome.receipt);
+      else if (joined) {
+        const scope = `${value.mode}:${value.mode === 'game' ? value.active_game : value.active_round}`;
+        if (scope !== checkedInactiveScope) {
+          checkedInactiveScope = scope;
+          showWaiting('游戏已结束', '正在确认本轮结果。');
+          fetchGameOutcome();
         }
       }
     });
     fetchState().then((value) => {
-      if (value.mode === 'game' && value.active_game === requestedGame) renderGame(value.game);
-      if (!quizPhone && joined && !findSavedClaim(`game${requestedGame}`, joinedRun)) {
-        recoverClaim().then(() => {
-          if (state.value?.mode === 'game' && state.value.active_game === requestedGame) renderGame(state.value.game);
-        }).catch(() => {});
-      }
       if (!joined && value.mode === 'game' && value.active_game === requestedGame) establishCheckin();
       startEvents();
     });
