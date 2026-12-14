@@ -99,6 +99,10 @@
   margin: 0;
   padding: clamp(130px, 52vw, 249px) 6.5% 12px;
 }
+.game-phone-theme[data-game="2"] body.game-question-mode #question-card {
+  padding-top: clamp(152px, 58vw, 277px);
+}
+.game-phone-theme[data-game="2"] .game-question-meta { justify-content: center; }
 .game-phone-theme #question-number {
   border: 0;
   background: none;
@@ -117,7 +121,14 @@
   text-align: center;
 }
 .game-phone-theme[data-game="2"] .lyric-line { white-space: normal; }
-.game-phone-theme[data-game="2"] #song-name { color: var(--game-mobile-gold); }
+.game-phone-theme[data-game="2"] #song-name {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  color: var(--game-mobile-gold);
+  text-align: center;
+}
 .game-phone-theme #answer-options { margin-top: 12px; gap: 8px; }
 .game-phone-theme .game-answer-option > span {
   min-height: 48px;
