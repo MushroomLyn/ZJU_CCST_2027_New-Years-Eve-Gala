@@ -4,28 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 参与抽奖</title>
+  <script>
+    const requestedRound = Number(new URLSearchParams(location.search).get('round')) || 1;
+    document.documentElement.classList.toggle('lottery-mobile', requestedRound === 1);
+  </script>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="page">
+  <main class="page join-page">
     <div class="shell form-layout">
       <section class="panel form-panel">
         <div class="eyebrow" id="form-eyebrow">NEW YEAR WISHES</div>
         <h1><span id="heading-prefix">送上你的</span> <span id="prompt">新年祝福</span></h1>
         <p id="form-intro">验证姓名和学号后即可参与当前轮次抽奖。你可以多次送出祝福，最新内容会实时出现在晚会大屏上。</p>
+        <div class="lottery-join-art" role="img" aria-label="扫码送祝福"></div>
         <form id="entry-form">
           <div class="field"><label for="name" id="name-label">姓名</label><input id="name" autocomplete="name" required maxlength="24" placeholder="请输入姓名"></div>
           <div class="field" id="student-field"><label for="student-id">学号</label><input id="student-id" required maxlength="32" placeholder="请输入学号"></div>
           <div class="field" id="text-field"><label for="text" id="text-label">新年祝福</label><textarea id="text" required maxlength="80" placeholder="写下你的新年祝福"></textarea></div>
           <button class="primary" id="submit-button" type="submit" disabled>正在验证现场二维码……</button>
-          <div class="message-box" id="message-box"></div>
-          <section class="gift-result" id="gift-result" hidden>
-            <div class="eyebrow">YOUR GIFT</div>
-            <h2 id="gift-name"></h2>
-            <p id="gift-description"></p>
-            <strong>神秘新年道具已查收，你已自动参与本轮抽奖！</strong>
-          </section>
         </form>
+        <div class="message-box" id="message-box" role="status"></div>
+        <section class="gift-result" id="gift-result" hidden>
+          <div class="eyebrow">YOUR GIFT</div>
+          <h2 id="gift-name"></h2>
+          <p id="gift-description"></p>
+          <strong>神秘新年道具已查收，你已自动参与本轮抽奖！</strong>
+        </section>
         <section class="claim-card" id="claim-card" hidden>
           <h2>你的三等奖抽奖令牌</h2>
           <code data-claim-code></code>
@@ -54,7 +59,6 @@
   <script src="/common.js"></script>
   <script src="/claim.js"></script>
   <script>
-    const query = new URLSearchParams(location.search);
     const fragment = new URLSearchParams(location.hash.slice(1));
     const presenceToken = fragment.get('presence') || '';
     const prompt = document.querySelector('#prompt');
@@ -75,13 +79,32 @@
     const nameLabel = document.querySelector('#name-label');
     const studentField = document.querySelector('#student-field');
     const studentInput = document.querySelector('#student-id');
+    const entryForm = document.querySelector('#entry-form');
     const receiptCard = claimCard(document.querySelector('#claim-card'));
-    let currentRound = Number(query.get('round')) || 1;
+    let currentRound = requestedRound;
+    updateJoinLayout(currentRound === 1);
     if (currentRound === 1) {
       try { nameInput.value = localStorage.getItem('ny_player_nickname') || ''; } catch (_) {}
     }
     let checkinToken = '';
     let checkedInRound = 0;
+
+    function updateJoinLayout(nicknameRound) {
+      document.documentElement.classList.toggle('lottery-mobile', nicknameRound);
+      if (nicknameRound && entryForm.firstElementChild !== textField) entryForm.prepend(textField);
+      if (!nicknameRound && studentField.nextElementSibling !== textField) studentField.after(textField);
+      nameLabel.textContent = nicknameRound ? '署名' : '姓名';
+      nameInput.placeholder = nicknameRound ? '署名' : '请输入姓名';
+      nameInput.autocomplete = nicknameRound ? 'off' : 'name';
+      studentField.hidden = nicknameRound;
+      studentInput.required = !nicknameRound;
+      if (nicknameRound) text.placeholder = '点击输入您想发送的祝福';
+    }
+
+    function submitLabel(round) {
+      if (round === 1) return '发送';
+      return round === 3 ? '查收我的神秘新年道具' : '发送到晚会大屏';
+    }
 
     function updateForm(value) {
       const nextRound = value.active_round;
@@ -96,6 +119,7 @@
       const round = value.rounds[String(currentRound)];
       const giftRound = currentRound === 3;
       const nicknameRound = currentRound === 1;
+      updateJoinLayout(nicknameRound);
       prompt.textContent = giftRound ? '神秘新年道具' : round.title;
       headingPrefix.textContent = giftRound ? '查收计算机学院送你的' : '送上你的';
       formEyebrow.textContent = giftRound ? 'A GIFT FROM ZJU CS' : 'NEW YEAR WISHES';
@@ -103,16 +127,11 @@
         ? '填写姓名和学号，立即查收计算机学院送给你的神秘新年道具。查收成功后，你会自动进入本轮抽奖名单。'
         : nicknameRound ? '填写昵称并送出祝福即可参与三等奖抽奖。昵称可以重复，发送成功后请保存专属领奖令牌。'
         : '验证姓名和学号后即可参与当前轮次抽奖。你可以多次送出愿望，最新内容会实时出现在晚会大屏上。';
-      nameLabel.textContent = nicknameRound ? '昵称' : '姓名';
-      nameInput.placeholder = nicknameRound ? '请输入你的昵称' : '请输入姓名';
-      nameInput.autocomplete = nicknameRound ? 'off' : 'name';
-      studentField.hidden = nicknameRound;
-      studentInput.required = !nicknameRound;
       textField.hidden = giftRound;
       text.required = !giftRound;
       textLabel.textContent = round.title;
-      text.placeholder = `写下你的${round.title}`;
-      if (checkinToken) submitButton.textContent = giftRound ? '查收我的神秘新年道具' : '发送到晚会大屏';
+      if (!nicknameRound) text.placeholder = `写下你的${round.title}`;
+      if (checkinToken) submitButton.textContent = submitLabel(currentRound);
       infoTitle.textContent = giftRound ? '学院送你一份神秘道具' : '祝你好运！';
       infoList.innerHTML = giftRound
         ? '<li>填写姓名和学号即可查收</li><li>每位同学只能查收一份礼物</li><li>查收后自动参与本轮抽奖</li>'
@@ -151,8 +170,8 @@
         checkinToken = response.checkin_token;
         checkedInRound = currentRound;
         submitButton.disabled = false;
-        submitButton.textContent = currentRound === 3 ? '查收我的神秘新年道具' : '发送到晚会大屏';
-        messageBox.textContent = '现场验证成功，请填写信息参与抽奖。';
+        submitButton.textContent = submitLabel(currentRound);
+        messageBox.textContent = currentRound === 1 ? '' : '现场验证成功，请填写信息参与抽奖。';
       } catch (error) {
         submitButton.disabled = true;
         submitButton.textContent = '二维码已过期，请重新扫描';
@@ -160,7 +179,7 @@
       }
     }
 
-    document.querySelector('#entry-form').addEventListener('submit', async (event) => {
+    entryForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       messageBox.textContent = '正在发送……';
       try {
