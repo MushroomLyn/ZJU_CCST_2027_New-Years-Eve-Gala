@@ -270,7 +270,7 @@
         options.innerHTML = (question.options || []).map((option, index) => {
           const letter = String.fromCharCode(65 + index);
           return question.option_images
-            ? `<div class="game-screen-option"><div class="game-screen-logo-frame"><img src="${question.option_images[index]}" alt="校徽图片 ${letter}"></div></div>`
+            ? `<div class="game-screen-option"><span class="game-screen-image-label" aria-hidden="true">${letter}.</span><div class="game-screen-logo-frame"><img src="${question.option_images[index]}" alt="校徽图片 ${letter}"></div></div>`
             : `<div class="game-screen-option"><b>${letter}</b><span>${escapeHtml(option)}</span></div>`;
         }).join('');
         const answerPanel = document.querySelector('#game-screen-answer');
