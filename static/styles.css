@@ -172,6 +172,7 @@ body.screen-loading::before { display: none; }
 .game-screen-answer p { margin: 0; color: #daad88; font-size: 1.25cqw; letter-spacing: .24cqw; }
 .game-screen-answer strong { color: #ffff99; font-size: 2.8cqw; font-weight: 400; letter-spacing: .16cqw; }
 .game-screen-answer img { width: 10cqw; height: 10cqw; object-fit: contain; background: #fff; }
+.game-screen-answer .game-screen-image-answer { padding: 0; border: 0; background: none; }
 .game-screen-answer.image-answer img { width: 14cqw; height: 14cqw; }
 .game-complete-screen { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 3cqh; text-align: center; }
 .game-complete-screen p { margin: 0; color: #daad88; font-size: 1.6cqw; letter-spacing: .25cqw; }

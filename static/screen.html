@@ -71,7 +71,10 @@
         <div class="game-screen-answer" id="game-screen-answer" hidden>
           <p>正确答案</p>
           <strong id="game-screen-answer-text"></strong>
-          <img id="game-screen-answer-image" alt="正确的校徽图片" hidden>
+          <div class="game-screen-option game-screen-image-answer" id="game-screen-image-answer" hidden>
+            <b id="game-screen-answer-letter"></b>
+            <img id="game-screen-answer-image" alt="正确的校徽图片">
+          </div>
         </div>
       </section>
       <div class="game-screen-timer" id="game-screen-timer" hidden>
@@ -282,9 +285,11 @@
           answerText.hidden = Boolean(question.option_images);
           answerText.textContent = optionIndex >= 0
             ? `${question.answer} · ${question.options[optionIndex]}` : question.answer;
-          const answerImage = document.querySelector('#game-screen-answer-image');
-          answerImage.hidden = !question.option_images;
-          if (question.option_images) answerImage.src = question.option_images[optionIndex];
+          document.querySelector('#game-screen-image-answer').hidden = !question.option_images;
+          if (question.option_images) {
+            document.querySelector('#game-screen-answer-letter').textContent = question.answer;
+            document.querySelector('#game-screen-answer-image').src = question.option_images[optionIndex];
+          }
         }
         clearInterval(gameCountdownTimer);
         if (!isReveal) {
