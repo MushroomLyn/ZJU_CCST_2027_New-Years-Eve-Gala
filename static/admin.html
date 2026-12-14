@@ -23,6 +23,15 @@
               <button class="control" id="draw">暂停并抽取第 1 批（30 人）</button>
               <button class="control danger" id="reset">重置现场状态</button>
             </div>
+            <details id="draw-prizes">
+              <summary>配置下一批实物奖品</summary>
+              <p id="draw-prize-hint"></p>
+              <div class="controls">
+                <div class="field"><label for="prize-toothbrush">usmile 电动牙刷</label><input type="number" id="prize-toothbrush" data-draw-prize="toothbrush" min="0" step="1" value="0"></div>
+                <div class="field"><label for="prize-dryer">徕芬吹风机</label><input type="number" id="prize-dryer" data-draw-prize="dryer" min="0" step="1" value="0"></div>
+                <div class="field"><label for="prize-speaker">猫王音箱</label><input type="number" id="prize-speaker" data-draw-prize="speaker" min="0" step="1" value="0"></div>
+              </div>
+            </details>
             <div class="controls">
               <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
               <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
@@ -62,6 +71,8 @@
     if (token) localStorage.setItem('ny_admin_token', token);
     const headers = { 'X-Admin-Token': token || '' };
     const feedback = document.querySelector('#feedback');
+    const prizeFields = [...document.querySelectorAll('[data-draw-prize]')];
+    let prizeBatchKey;
     let latest;
     let adminQrInFlight = false;
 
@@ -98,6 +109,16 @@
       drawButton.textContent = completed >= 2 ? `抽奖已完成（${firstRound.drawn} 人）`
         : `暂停并抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
       drawButton.disabled = gameMode || completed >= 2;
+      const batchSize = firstRound.batch_sizes[completed];
+      document.querySelector('#draw-prizes').hidden = gameMode || !batchSize;
+      if (batchSize) {
+        const batchKey = `${value.round_one_run_id}:${completed}`;
+        if (batchKey !== prizeBatchKey) {
+          prizeBatchKey = batchKey;
+          prizeFields.forEach((field) => { field.value = '0'; field.max = batchSize; });
+        }
+        document.querySelector('#draw-prize-hint').textContent = `填写本批共 ${batchSize} 份奖品。全部填 0 时使用通用三等奖页面。`;
+      }
       document.querySelector('#round-controls').innerHTML = `<button class="control ${!gameMode && value.active_round === 1 ? 'active' : ''}" data-round="1">切到三等奖抽奖</button>`;
       document.querySelector('#game-status').innerHTML = `当前：游戏第 ${value.active_game} 轮 · ${value.game.title} · 阶段 ${value.game.phase} · 已加入 <strong>${value.game.participant_count}</strong> 人 · 当前题已提交 <strong>${value.game.submitted_count}</strong> 人 · 进度 ${Math.max(0, value.game.question_index + 1)} / ${value.game.question_count}`;
       document.querySelectorAll('[data-round]').forEach((button) => button.onclick = () => action('/api/admin/round', { round: Number(button.dataset.round), action: 'start' }));
@@ -117,7 +138,8 @@
     document.querySelector('#draw').onclick = async () => {
       const button = document.querySelector('#draw');
       button.disabled = true;
-      const body = { batch: latest.rounds['1'].batches_drawn + 1, run_id: latest.round_one_run_id };
+      const prizeCounts = Object.fromEntries(prizeFields.map((field) => [field.dataset.drawPrize, Number(field.value)]));
+      const body = { batch: latest.rounds['1'].batches_drawn + 1, run_id: latest.round_one_run_id, prize_counts: prizeCounts };
       await action('/api/admin/draw', body);
       if (latest) render(latest);
     };

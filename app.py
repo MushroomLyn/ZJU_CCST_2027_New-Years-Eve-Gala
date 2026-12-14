@@ -32,6 +32,11 @@ PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_ANSWER_REVEAL_SECONDS = 10
 LOTTERY_BATCH_SIZES = (30, 20)
+LOTTERY_PRIZES = {
+    "toothbrush": "usmile 电动牙刷",
+    "dryer": "徕芬吹风机",
+    "speaker": "猫王音箱",
+}
 
 
 def read_json(path, fallback):
@@ -257,6 +262,11 @@ round_one_checkins = {
     (claim["run_id"], claim["checkin_hash"]): token
     for token, claim in state["claims"].items()
     if claim.get("kind") == "lottery" and claim.get("checkin_hash")
+}
+lottery_participation = {
+    claim["participation_token"]: token
+    for token, claim in state["claims"].items()
+    if claim.get("kind") == "lottery" and claim.get("participation_token")
 }
 
 
@@ -510,7 +520,7 @@ def claim_info(claim):
         "kind": claim["kind"],
         "number": claim["number"],
         "won": bool(claim.get("won")),
-        "prize": claim.get("prize", ""),
+        "prize": LOTTERY_PRIZES.get(claim.get("prize_id"), claim.get("prize", "")),
         "redeemed": bool(claim.get("redeemed")),
     }
 
@@ -716,6 +726,9 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/submit":
             self.submit(body)
             return
+        if parsed.path == "/api/lottery/result":
+            self.lottery_result(body)
+            return
         if parsed.path == "/api/game/join":
             self.join_game(body)
             return
@@ -789,9 +802,20 @@ class Handler(BaseHTTPRequestHandler):
                 "created_at": int(time.time()),
             }
             if current_round == 1:
+                if state["rounds"]["1"]["draw_complete"]:
+                    self.send_json({"error": "本场抽奖已结束"}, HTTPStatus.CONFLICT)
+                    return
                 checkin_hash = hashlib.sha256(str(body.get("checkin_token", "")).encode("utf-8")).hexdigest()
-                token = str(body.get("claim_token", "")).strip().upper()
-                if not token:
+                participation_token = str(body.get("participation_token", "")).strip()
+                legacy_token = str(body.get("claim_token", "")).strip().upper()
+                if participation_token:
+                    token = lottery_participation.get(participation_token)
+                    if not token:
+                        self.send_json({"error": "参与记录已失效，请重新扫码"}, HTTPStatus.FORBIDDEN)
+                        return
+                elif legacy_token:
+                    token = legacy_token
+                else:
                     token = round_one_checkins.get((state["round_one_run_id"], checkin_hash), "")
                 existing = state["claims"].get(token) if token else None
                 if token and (not existing or existing["kind"] != "lottery" or existing["run_id"] != state["round_one_run_id"]):
@@ -809,6 +833,7 @@ class Handler(BaseHTTPRequestHandler):
                     "name": name,
                     "text": text,
                     "issued_at": existing["issued_at"] if existing else int(time.time()),
+                    "participation_token": (existing or {}).get("participation_token") or secrets.token_urlsafe(32),
                     "checkin_hash": checkin_hash,
                     "won": existing.get("won", False) if existing else False,
                     "redeemed": existing.get("redeemed", False) if existing else False,
@@ -819,6 +844,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "暂时无法保存祝福，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
                     return
                 state["claims"][token] = claim
+                lottery_participation[claim["participation_token"]] = token
                 round_one_checkins[(claim["run_id"], checkin_hash)] = token
             else:
                 message["student_id"] = student_id
@@ -830,7 +856,36 @@ class Handler(BaseHTTPRequestHandler):
         emit(0.25 if current_round == 1 else 0)
         result = {"ok": True, "message": message}
         if current_round == 1:
-            result.update({"claim_token": token, "participant_id": claim["participant_id"], "run_id": claim["run_id"]})
+            result.update({
+                "participation_token": claim["participation_token"],
+                "participant_id": claim["participant_id"],
+                "run_id": claim["run_id"],
+            })
+        self.send_json(result)
+
+    def lottery_result(self, body):
+        participation_token = str(body.get("participation_token", "")).strip()
+        legacy_token = str(body.get("claim_token", "")).strip().upper()
+        with state_lock:
+            token = lottery_participation.get(participation_token) if participation_token else legacy_token
+            claim = state["claims"].get(token)
+            if not claim or claim["kind"] != "lottery":
+                self.send_json({"error": "未找到本次抽奖的参与记录"}, HTTPStatus.NOT_FOUND)
+                return
+            current_run = claim["run_id"] == state["round_one_run_id"]
+            result = {"ok": True, "run_id": claim["run_id"], "participant_id": claim["participant_id"]}
+            if claim.get("won"):
+                result.update({
+                    "status": "won",
+                    "claim_token": claim["token"],
+                    "name": claim["name"],
+                    "prize_id": claim.get("prize_id", ""),
+                    "prize": LOTTERY_PRIZES.get(claim.get("prize_id"), claim.get("prize", "三等奖")),
+                })
+            elif not current_run or state["rounds"]["1"]["draw_complete"]:
+                result["status"] = "lost"
+            else:
+                result["status"] = "pending"
         self.send_json(result)
 
     def create_checkin(self, body):
@@ -1151,6 +1206,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "当前没有可抽取的参与者"}, HTTPStatus.CONFLICT)
             return
         count = min(LOTTERY_BATCH_SIZES[batch - 1], len(eligible))
+        prize_counts = body.get("prize_counts", {})
+        if not isinstance(prize_counts, dict) or any(
+            prize_id not in LOTTERY_PRIZES or type(quantity) is not int
+            or not 0 <= quantity <= LOTTERY_BATCH_SIZES[batch - 1]
+            for prize_id, quantity in prize_counts.items()
+        ):
+            self.send_json({"error": "请填写有效的奖品份数"}, HTTPStatus.BAD_REQUEST)
+            return
+        allocated = sum(prize_counts.values())
+        if allocated and allocated != LOTTERY_BATCH_SIZES[batch - 1]:
+            self.send_json({"error": f"请为本批配置共 {LOTTERY_BATCH_SIZES[batch - 1]} 份奖品"}, HTTPStatus.BAD_REQUEST)
+            return
+        prize_slots = [prize_id for prize_id, quantity in prize_counts.items() for _ in range(quantity)]
+        assigned = random.sample(prize_slots, count) if prize_slots else [""] * count
         selected = random.sample(eligible, count)
         records = [{
             "id": str(uuid.uuid4()), "round": 1, "batch": batch,
@@ -1161,10 +1230,12 @@ class Handler(BaseHTTPRequestHandler):
         previous_claims = [winner.copy() for winner in selected]
         previous_round = round_state.copy()
         previous_collecting, previous_event = state["collecting"], state["last_event"]
-        for winner in selected:
+        for winner, prize_id in zip(selected, assigned):
             winner["won"] = True
             winner["prize"] = round_state["prize"]
             winner["batch"] = batch
+            if prize_id:
+                winner["prize_id"] = prize_id
         state["winners"].extend(records)
         round_state["drawn"] += count
         # If the first pool has fewer than 30 people, award everyone in batch 1
@@ -1285,6 +1356,7 @@ class Handler(BaseHTTPRequestHandler):
             state.clear()
             state.update(initial_state())
             round_one_checkins.clear()
+            lottery_participation.clear()
             state["_game_journal_seq"] = checkpoint
             persist()
         emit()

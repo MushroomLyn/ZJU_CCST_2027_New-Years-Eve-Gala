@@ -83,11 +83,20 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                 assert fresh_response.headers["Cache-Control"] == "no-store"
         first_checkin = checkin("round1")
         status, first = request("/api/submit", {"nickname": "同名", "text": "第一份祝福", "checkin_token": first_checkin})
-        assert status == 200, first
+        assert status == 200 and "claim_token" not in first, first
         status, second = request("/api/submit", {"nickname": "同名", "text": "第二份祝福", "checkin_token": checkin("round1")})
-        assert status == 200 and first["claim_token"] != second["claim_token"], second
+        assert status == 200 and "claim_token" not in second
+        assert first["participation_token"] != second["participation_token"]
+        first_token = app.lottery_participation[first["participation_token"]]
+        second_token = app.lottery_participation[second["participation_token"]]
         status, repeat = request("/api/submit", {"nickname": "同名", "text": "再发一份", "checkin_token": first_checkin})
-        assert status == 200 and repeat["claim_token"] == first["claim_token"]
+        assert status == 200 and repeat["participation_token"] == first["participation_token"] and "claim_token" not in repeat
+        credentials = {"participation_token": first["participation_token"]}
+        repeat_checkin = checkin("round1")
+        status, repeat = request("/api/submit", {"nickname": "同名", "text": "重新扫码再发", "checkin_token": repeat_checkin, **credentials})
+        assert status == 200 and repeat["participant_id"] == first["participant_id"] and "claim_token" not in repeat
+        status, pending = request("/api/lottery/result", credentials)
+        assert status == 200 and pending["status"] == "pending" and "claim_token" not in pending
 
         for index in range(15):
             status, result = request("/api/submit", {"nickname": f"观众{index}", "text": "祝福", "checkin_token": checkin("round1")})
@@ -95,41 +104,49 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         status, public = request("/api/state")
         assert status == 200 and len(public["messages"]) == 14
         assert len(app.state["claims"]) == 17
-        assert "claims" not in public and first["claim_token"] not in json.dumps(public, ensure_ascii=False)
+        assert "claims" not in public and first_token not in json.dumps(public, ensure_ascii=False)
+        assert first["participation_token"] not in json.dumps(public, ensure_ascii=False)
         assert "student_id" not in public["messages"][-1]
 
         recovered = load_app(root / "app.py")
-        assert first["claim_token"] in recovered.state["claims"]
+        assert first_token in recovered.state["claims"]
+        assert recovered.lottery_participation[first["participation_token"]] == first_token
         assert len(recovered.state["messages"]) == 14
-        checkin_hash = hashlib.sha256(first_checkin.encode("utf-8")).hexdigest()
-        assert recovered.round_one_checkins[(first["run_id"], checkin_hash)] == first["claim_token"]
+        checkin_hash = hashlib.sha256(repeat_checkin.encode("utf-8")).hexdigest()
+        assert recovered.round_one_checkins[(first["run_id"], checkin_hash)] == first_token
 
         same_round = admin("/api/admin/round", {"round": 1, "action": "start"})["state"]
         assert same_round["round_one_run_id"] == first["run_id"]
         assert len(same_round["messages"]) == 14
 
         with patch.object(app.random, "sample", lambda items, count: items[:count]):
-            draw = admin("/api/admin/draw", {})
+            draw = admin("/api/admin/draw", {"prize_counts": {"dryer": 1}})
         assert draw["winner"]["participant_id"] == first["participant_id"]
         assert "student_id" not in draw["winner"]
-        expected_mask = first["claim_token"][:7] + "-***-" + first["claim_token"][-4:]
+        expected_mask = first_token[:7] + "-***-" + first_token[-4:]
         assert draw["winner"]["masked_token"] == expected_mask
-        assert first["claim_token"] not in json.dumps(draw["state"], ensure_ascii=False)
-        status, claim_status = request("/api/claim/status", {"claim_token": first["claim_token"]})
+        assert first_token not in json.dumps(draw["state"], ensure_ascii=False)
+        status, won = request("/api/lottery/result", credentials)
+        assert status == 200 and won["status"] == "won" and won["claim_token"] == first_token and won["prize_id"] == "dryer"
+        status, inaccessible = request("/api/lottery/result", {"participation_token": first["participant_id"]})
+        assert status == 404 and "claim_token" not in inaccessible
+        status, pending = request("/api/lottery/result", {"participation_token": second["participation_token"]})
+        assert status == 200 and pending["status"] == "pending" and "claim_token" not in pending
+        status, claim_status = request("/api/claim/status", {"claim_token": first_token})
         assert status == 200 and claim_status["claim"]["won"]
-        status, loser = request("/api/claim/status", {"claim_token": second["claim_token"]})
+        status, loser = request("/api/claim/status", {"claim_token": second_token})
         assert status == 200 and not loser["claim"]["won"]
-        status, denied = request("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})
+        status, denied = request("/api/admin/claim", {"claim_token": first_token, "action": "verify"})
         assert status == 401, denied
-        verified = admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})
+        verified = admin("/api/admin/claim", {"claim_token": first_token, "action": "verify"})
         assert verified["claim"]["won"] and not verified["claim"]["redeemed"]
-        redeemed = admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "redeem"})
+        redeemed = admin("/api/admin/claim", {"claim_token": first_token, "action": "redeem"})
         assert redeemed["claim"]["redeemed"]
-        assert admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "redeem"})["claim"]["redeemed"]
-        status, cannot_redeem = request("/api/admin/claim", {"claim_token": second["claim_token"], "action": "redeem"}, admin=True)
+        assert admin("/api/admin/claim", {"claim_token": first_token, "action": "redeem"})["claim"]["redeemed"]
+        status, cannot_redeem = request("/api/admin/claim", {"claim_token": second_token, "action": "redeem"}, admin=True)
         assert status == 409, cannot_redeem
         status, public = request("/api/state")
-        assert first["claim_token"] not in json.dumps(public, ensure_ascii=False)
+        assert first_token not in json.dumps(public, ensure_ascii=False)
 
         admin("/api/admin/round", {"round": 2, "action": "start"})
         status, missing_identity = request("/api/submit", {"nickname": "随便", "text": "愿望", "checkin_token": checkin("round2")})
@@ -138,7 +155,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert status == 403, wrong_identity
         status, accepted = request("/api/submit", {"name": "宇宙番茄", "student_id": "2027000001", "text": "愿望", "checkin_token": checkin("round2")})
         assert status == 200 and "claim_token" not in accepted, accepted
-        status, old_winner = request("/api/claim/status", {"claim_token": first["claim_token"]})
+        status, old_winner = request("/api/claim/status", {"claim_token": first_token})
         assert status == 200 and old_winner["claim"]["won"] and old_winner["claim"]["redeemed"]
 
         admin("/api/admin/round", {"round": 3, "action": "start"})
@@ -198,12 +215,12 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             status, personal = request("/api/claim/status", {"claim_token": submitted["claim_token"]})
             assert status == 200 and personal["claim"]["won"]
 
-        assert len(set(game_tokens + [first["claim_token"], second["claim_token"]])) == 4
+        assert len(set(game_tokens + [first_token, second_token])) == 4
         status, earlier_game = request("/api/claim/status", {"claim_token": game_tokens[0]})
         assert status == 200 and earlier_game["claim"]["won"]
         restored = load_app(root / "app.py")
         assert restored.state["claims"][game_tokens[-1]]["won"]
-        assert restored.state["claims"][first["claim_token"]]["redeemed"]
+        assert restored.state["claims"][first_token]["redeemed"]
         saved = json.loads((root / "data" / "state.json").read_text(encoding="utf-8"))
         saved["winners"][0].pop("masked_token")
         saved["winners"][0].pop("run_id", None)
@@ -220,7 +237,7 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         paused = lottery("pause")
         assert paused["winners"] == [] and paused["rounds"]["1"]["drawn"] == 0
         assert not paused["rounds"]["1"]["show_results"]
-        assert admin("/api/admin/claim", {"claim_token": first["claim_token"], "action": "verify"})["claim"]["redeemed"]
+        assert admin("/api/admin/claim", {"claim_token": first_token, "action": "verify"})["claim"]["redeemed"]
         lottery("resume")
         status, fresh = request("/api/submit", {"nickname": "同名", "text": "新场次", "checkin_token": checkin("round1")})
         assert status == 200
@@ -284,6 +301,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert all(c["won"] for c in app.state["claims"].values() if c.get("participant_id") in
                    {w["participant_id"] for w in second_batch["winners"]})
         assert second_batch["state"]["rounds"]["1"]["drawn"] == 50
+        losing_participant = next(claim for claim in app.state["claims"].values() if not claim["won"])
+        status, lost = request("/api/lottery/result", {"participation_token": losing_participant["participation_token"]})
+        assert status == 200 and lost["status"] == "lost" and "claim_token" not in lost
         status, exhausted = request("/api/admin/draw", {"batch": 3, "run_id": run_id}, admin=True)
         assert status == 409 and len(app.state["winners"]) == 50
         assert load_app(root / "app.py").state["rounds"]["1"]["batches_drawn"] == 2
