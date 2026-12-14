@@ -30,6 +30,7 @@ PRESENCE_SECRET = os.environ.get("PRESENCE_SECRET", ADMIN_TOKEN)
 MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
+GAME_QUESTION_SECONDS = 15
 GAME_ANSWER_REVEAL_SECONDS = 10
 LOTTERY_BATCH_PRIZES = (
     ("toothbrush",) * 15 + ("dryer",) * 15,
@@ -90,28 +91,28 @@ gifts = read_json(GIFTS_FILE, default_gifts)
 
 GAME_QUESTIONS = {
     "1": [
-        {"prompt": "图片里的这栋楼的名称是什么？", "image": "/assets/game-building-east.jpeg", "options": ["曹光彪主楼", "曹光彪西楼", "曹光彪东楼", "邵逸夫工商楼"], "answer": "C", "duration": 30},
-        {"prompt": "图片里的这栋建筑叫什么？", "image": "/assets/game-crescent-building.jpeg", "options": ["曹光彪楼", "蟹老板", "小剧场", "月牙楼"], "answer": "D", "duration": 30},
-        {"prompt": "看 emoji 猜成语：🛁🎈🐑🐑", "answer": "喜气洋洋", "max_length": 4, "duration": 30},
-        {"prompt": "看 emoji 猜成语：♨️♨️🌞⬆️", "answer": "蒸蒸日上", "max_length": 4, "duration": 30},
-        {"prompt": "玉泉校区一共有几家麦斯威餐厅？", "options": ["0 家", "1 家", "2 家", "3 家"], "answer": "D", "duration": 30},
-        {"prompt": "下列四张图片中，哪个是真正的浙江大学校徽？", "options": ["A", "B", "C", "D"], "option_images": ["/assets/game-logo-a.png", "/assets/game-logo-b.png", "/assets/game-logo-c.png", "/assets/game-logo-d.png"], "answer": "A", "duration": 30},
-        {"prompt": "以下哪个电话号码是全国反诈热线？", "options": ["95588", "96110", "95233", "97460"], "answer": "B", "duration": 30},
-        {"prompt": "玉泉怡膳堂夜宵的供应时间是？", "options": ["21:00～22:00", "20:00～22:00", "19:30～22:00", "19:30～21:30"], "answer": "C", "duration": 30},
-        {"prompt": "校园卡的默认密码是？", "options": ["手机号后 6 位", "身份证号后 6 位", "身份证号后 4 位", "随机初始化 6 位"], "answer": "B", "duration": 30},
-        {"prompt": "图片中的建筑叫什么？", "image": "/assets/game-starlight.jpeg", "options": ["熠熠生辉灯", "求是塔", "求是灯", "灿若星辰灯"], "answer": "D", "duration": 30},
+        {"prompt": "图片里的这栋楼的名称是什么？", "image": "/assets/game-building-east.jpeg", "options": ["曹光彪主楼", "曹光彪西楼", "曹光彪东楼", "邵逸夫工商楼"], "answer": "C"},
+        {"prompt": "图片里的这栋建筑叫什么？", "image": "/assets/game-crescent-building.jpeg", "options": ["曹光彪楼", "蟹老板", "小剧场", "月牙楼"], "answer": "D"},
+        {"prompt": "看 emoji 猜成语：🛁🎈🐑🐑", "answer": "喜气洋洋", "max_length": 4},
+        {"prompt": "看 emoji 猜成语：♨️♨️🌞⬆️", "answer": "蒸蒸日上", "max_length": 4},
+        {"prompt": "玉泉校区一共有几家麦斯威餐厅？", "options": ["0 家", "1 家", "2 家", "3 家"], "answer": "D"},
+        {"prompt": "下列四张图片中，哪个是真正的浙江大学校徽？", "options": ["A", "B", "C", "D"], "option_images": ["/assets/game-logo-a.png", "/assets/game-logo-b.png", "/assets/game-logo-c.png", "/assets/game-logo-d.png"], "answer": "A"},
+        {"prompt": "以下哪个电话号码是全国反诈热线？", "options": ["95588", "96110", "95233", "97460"], "answer": "B"},
+        {"prompt": "玉泉怡膳堂夜宵的供应时间是？", "options": ["21:00～22:00", "20:00～22:00", "19:30～22:00", "19:30～21:30"], "answer": "C"},
+        {"prompt": "校园卡的默认密码是？", "options": ["手机号后 6 位", "身份证号后 6 位", "身份证号后 4 位", "随机初始化 6 位"], "answer": "B"},
+        {"prompt": "图片中的建筑叫什么？", "image": "/assets/game-starlight.jpeg", "options": ["熠熠生辉灯", "求是塔", "求是灯", "灿若星辰灯"], "answer": "D"},
     ],
     "2": [
-        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "options": ["无曰一是 无曰随真", "无曰已是 无曰随真", "无曰一是 无曰遂真", "无曰已是 无曰遂真"], "answer": "D", "duration": 30},
-        {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "options": ["给我再去相信的勇气", "给我再去拥抱的勇气", "给我愿意相信的勇气", "给我再去奔跑的勇气"], "answer": "A", "duration": 30},
-        {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "options": ["你健康生活美你勤劳都常在", "你勤劳生活好你健康都常在", "你勤劳生活美你健康春常在", "你勤劳生活美你健康都常在"], "answer": "C", "duration": 30},
-        {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "options": ["礼多人不来", "礼多人不怪", "礼多你不怪", "礼多人喝彩"], "answer": "B", "duration": 30},
-        {"prompt": "朋友一生一起走 那些日子不再有", "song": "周华健《朋友》", "options": ["一首歌一辈子", "一杯酒一辈子", "一句话一辈子", "一句话一首歌"], "answer": "C", "duration": 30},
-        {"prompt": "我终于看到 所有梦想都开花", "song": "张韶涵《隐形的翅膀》", "options": ["哪里会有梦就飞多远吧", "追逐的年轻歌声多美妙", "追逐的年轻歌声多嘹亮", "哪里会有风就飞多远吧"], "answer": "C", "duration": 30},
-        {"prompt": "这舞台的中央 有我才闪亮 有我才能发着光 跟着我左手右手一个慢动作", "song": "TFBOYS《青春修炼手册》", "options": ["右手左手慢动作重播", "左手右手慢动作重播", "右手左手慢动作重做", "左手右手慢动作重做"], "answer": "A", "duration": 30},
-        {"prompt": "我的心一直温习说服自己 最怕你忽然说要放弃 爱真的需要勇气", "song": "梁静茹《勇气》", "options": ["来战胜流言蜚语", "来面对流言蜚语", "来战胜一切非议", "来面对一切非议"], "answer": "B", "duration": 30},
-        {"prompt": "最初的梦想 紧握在手上 最想要去的地方 怎么能在半路就返航 最初的梦想", "song": "范玮琪《最初的梦想》", "options": ["绝对要到达", "绝对可以到达", "绝对能到达", "绝对会到达"], "answer": "D", "duration": 30},
-        {"prompt": "随风奔跑自由是方向， 追逐雷和闪电的力量。 把浩瀚的海洋装进我胸膛", "song": "羽泉、黄征《奔跑》", "options": ["即使再小的帆也能远航", "即使小小的帆也能远航", "即使再小的我也能远航", "即使再小的梦也能远航"], "answer": "A", "duration": 30},
+        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "options": ["无曰一是 无曰随真", "无曰已是 无曰随真", "无曰一是 无曰遂真", "无曰已是 无曰遂真"], "answer": "D"},
+        {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "options": ["给我再去相信的勇气", "给我再去拥抱的勇气", "给我愿意相信的勇气", "给我再去奔跑的勇气"], "answer": "A"},
+        {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "options": ["你健康生活美你勤劳都常在", "你勤劳生活好你健康都常在", "你勤劳生活美你健康春常在", "你勤劳生活美你健康都常在"], "answer": "C"},
+        {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "options": ["礼多人不来", "礼多人不怪", "礼多你不怪", "礼多人喝彩"], "answer": "B"},
+        {"prompt": "朋友一生一起走 那些日子不再有", "song": "周华健《朋友》", "options": ["一首歌一辈子", "一杯酒一辈子", "一句话一辈子", "一句话一首歌"], "answer": "C"},
+        {"prompt": "我终于看到 所有梦想都开花", "song": "张韶涵《隐形的翅膀》", "options": ["哪里会有梦就飞多远吧", "追逐的年轻歌声多美妙", "追逐的年轻歌声多嘹亮", "哪里会有风就飞多远吧"], "answer": "C"},
+        {"prompt": "这舞台的中央 有我才闪亮 有我才能发着光 跟着我左手右手一个慢动作", "song": "TFBOYS《青春修炼手册》", "options": ["右手左手慢动作重播", "左手右手慢动作重播", "右手左手慢动作重做", "左手右手慢动作重做"], "answer": "A"},
+        {"prompt": "我的心一直温习说服自己 最怕你忽然说要放弃 爱真的需要勇气", "song": "梁静茹《勇气》", "options": ["来战胜流言蜚语", "来面对流言蜚语", "来战胜一切非议", "来面对一切非议"], "answer": "B"},
+        {"prompt": "最初的梦想 紧握在手上 最想要去的地方 怎么能在半路就返航 最初的梦想", "song": "范玮琪《最初的梦想》", "options": ["绝对要到达", "绝对可以到达", "绝对能到达", "绝对会到达"], "answer": "D"},
+        {"prompt": "随风奔跑自由是方向， 追逐雷和闪电的力量。 把浩瀚的海洋装进我胸膛", "song": "羽泉、黄征《奔跑》", "options": ["即使再小的帆也能远航", "即使小小的帆也能远航", "即使再小的我也能远航", "即使再小的梦也能远航"], "answer": "A"},
     ],
 }
 
@@ -362,6 +363,7 @@ def public_state():
                 key: value for key, value in question.items()
                 if key != "answer" or game["phase"] == "reveal"
             }
+            public_game["question"]["duration"] = GAME_QUESTION_SECONDS
         result["game"] = public_game
         return result
 
@@ -509,10 +511,10 @@ def rank_game_participants(number, game):
         answers = game["answers"].get(player_id, {})
         correct_count = 0
         total_ms = 0
-        for index, question in enumerate(questions):
+        for index in range(len(questions)):
             answer = answers.get(str(index))
             if answer is None:
-                total_ms += int(question.get("duration", 30)) * 1000
+                total_ms += GAME_QUESTION_SECONDS * 1000
             else:
                 correct_count += int(bool(answer.get("correct")))
                 total_ms += max(0, int(answer.get("elapsed_ms", 0)))
@@ -568,8 +570,7 @@ def schedule_game_advance(number, question_index, phase, started_at, due_at):
                     game["reveal_started_at"] = 0
                     game["submitted_count"] = 0
                     state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
-                    question = GAME_QUESTIONS[str(number)][next_index]
-                    next_schedule = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + int(question.get("duration", 30)) * 1000)
+                    next_schedule = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + GAME_QUESTION_SECONDS * 1000)
             persist()
         emit()
         if next_schedule:
@@ -592,7 +593,7 @@ def resume_game_schedule():
         return
     if game.get("phase") == "question":
         started_at = game["question_started_at"]
-        due_at = started_at + int(GAME_QUESTIONS[str(number)][index].get("duration", 30)) * 1000
+        due_at = started_at + GAME_QUESTION_SECONDS * 1000
         schedule_game_advance(number, index, "question", started_at, due_at)
     elif game.get("phase") == "reveal":
         started_at = game["reveal_started_at"]
@@ -995,8 +996,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "请选择 A、B、C 或 D 选项"}, HTTPStatus.BAD_REQUEST)
                     return
             elapsed_ms = max(0, int(time.time() * 1000) - int(game["question_started_at"]))
-            grace_seconds = 0 if number == 1 else 3
-            if elapsed_ms > (int(question.get("duration", 30)) + grace_seconds) * 1000:
+            if elapsed_ms >= GAME_QUESTION_SECONDS * 1000:
                 self.send_json({"error": "本题答题时间已结束"}, HTTPStatus.CONFLICT)
                 return
             correct = normalize_answer(answer) == normalize_answer(question["answer"])
@@ -1093,8 +1093,7 @@ class Handler(BaseHTTPRequestHandler):
                 game["reveal_started_at"] = 0
                 game["submitted_count"] = 0
                 state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
-                question = GAME_QUESTIONS[str(number)][next_index]
-                schedule_args = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + int(question.get("duration", 30)) * 1000)
+                schedule_args = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + GAME_QUESTION_SECONDS * 1000)
             elif action == "results":
                 game["winners"] = rank_game_participants(number, game)
                 for claim in state["claims"].values():

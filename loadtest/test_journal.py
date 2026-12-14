@@ -82,7 +82,9 @@ with tempfile.TemporaryDirectory() as directory:
         game["phase"] = "question"
         game["question_index"] = 0
         game["question_started_at"] = int(time.time() * 1000)
-        reset.schedule_game_advance(2, 0, "question", game["question_started_at"], game["question_started_at"] + 30000)
+        reset.resume_game_schedule()
+        assert 14 <= scheduled[0].delay <= 15
+        assert reset.public_state()["game"]["question"]["duration"] == 15
         scheduled.pop(0).callback()
         assert game["phase"] == "reveal"
         assert 9 <= scheduled[0].delay <= 10.1
@@ -98,13 +100,14 @@ with tempfile.TemporaryDirectory() as directory:
 
         scheduled.pop(0).callback()
         assert game["phase"] == "question" and game["question_index"] == 1
+        assert 14 <= scheduled[0].delay <= 15
         assert "answer" not in reset.public_state()["game"]["question"]
         scheduled.clear()
 
         game["phase"] = "question"
         game["question_index"] = 9
         game["question_started_at"] = int(time.time() * 1000)
-        reset.schedule_game_advance(2, 9, "question", game["question_started_at"], game["question_started_at"] + 30000)
+        reset.resume_game_schedule()
         scheduled.pop(0).callback()
         assert game["phase"] == "reveal"
         scheduled.pop(0).callback()

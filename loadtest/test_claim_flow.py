@@ -178,7 +178,8 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                 assert status == 200, joined
                 players.append(joined)
             assert players[0]["player_id"] != players[1]["player_id"]
-            admin("/api/admin/game", {"game": number, "action": "start"})
+            started = admin("/api/admin/game", {"game": number, "action": "start"})["state"]["game"]
+            assert started["question"]["duration"] == 15 and started["reveal_duration"] == 10
             payload = {"game": number, "player_id": players[0]["player_id"], "player_token": players[0]["player_token"],
                        "question_index": 0, "answer": answer}
             if number == 2:
