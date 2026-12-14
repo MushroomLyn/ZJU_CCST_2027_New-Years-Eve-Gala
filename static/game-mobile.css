@@ -157,7 +157,7 @@
 .game-phone-theme #question-image { max-height: 24svh; object-fit: contain; }
 .game-phone-theme #phone-answer-reveal { padding: 12px; background: rgba(109, 4, 8, .82); }
 .game-phone-theme #phone-answer-reveal strong { color: var(--game-mobile-cream); font-size: clamp(20px, 6vw, 27px); }
-.game-phone-theme .game-phone-timer {
+.game-phone-theme body.game-question-mode .game-phone-timer {
   left: 50%;
   right: auto;
   bottom: 0;
@@ -165,9 +165,9 @@
   transform: translateX(-50%);
   margin: 0;
   padding: 9px 6.5% max(9px, env(safe-area-inset-bottom));
-  background: #8d0000;
+  background: var(--game-mobile-red);
 }
-.game-phone-theme .game-phone-timer .game-timer-track { height: 7px; }
+.game-phone-theme .game-phone-timer .game-timer-track { height: 7px; background-color: var(--game-mobile-red); }
 .game-phone-theme .game-phone-timer .game-timer-caption { margin-bottom: 5px; font-size: 13px; }
 .game-phone-theme .game-phone-message { margin: 0; padding: 6px 6.5% 14px; line-height: 1.45; }
 .game-phone-theme .game-phone-message:empty { display: none; }
