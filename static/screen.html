@@ -86,8 +86,10 @@
       </section>
 
       <section class="game-results-screen" id="game-results-screen" hidden>
-        <h1 id="game-results-title">恭喜以下同学获得游戏胜利 b(￣▽￣)d</h1>
-        <div class="game-results-panel" id="game-results-panel"></div>
+        <div class="game-results-content">
+          <h1>恭喜以下同学获得游戏胜利 <span id="game-results-caption"></span></h1>
+          <div class="game-results-panel" id="game-results-panel"></div>
+        </div>
       </section>
     </div>
   </main>
@@ -137,6 +139,9 @@
     const gameQuestionScreen = document.querySelector('#game-question-screen');
     const gameCompleteScreen = document.querySelector('#game-complete-screen');
     const gameResultsScreen = document.querySelector('#game-results-screen');
+    const gameResultsContent = gameResultsScreen.querySelector('.game-results-content');
+    const gameResultsCaption = document.querySelector('#game-results-caption');
+    const gameResultsPanel = document.querySelector('#game-results-panel');
     const gameQr = document.querySelector('#game-qr');
     const gameQrStatus = document.querySelector('#game-qr-status');
     const roundOneFeed = document.querySelector('#round-one-feed');
@@ -238,6 +243,7 @@
       gameScreenStage.classList.toggle('game-round-2', game.number === 2);
       gameScreenStage.classList.toggle('lobby-mode', !isQuestion && !isFinished && !isResults);
       gameScreenStage.classList.toggle('question-mode', Boolean(isQuestion));
+      gameScreenStage.classList.toggle('results-mode', isResults);
       gameLobby.hidden = isQuestion || isFinished || isResults;
       gameQuestionScreen.hidden = !isQuestion;
       document.querySelector('#game-screen-timer').hidden = !isQuestion || isReveal;
@@ -296,11 +302,18 @@
       } else clearInterval(gameCountdownTimer);
 
       if (isResults) {
-        document.querySelector('#game-results-title').textContent = game.number === 1
-          ? '恭喜以下同学获得游戏胜利 b(￣▽￣)d'
-          : '恭喜以下同学获得游戏胜利 (๑•̀ㅂ•́)و✧';
-        document.querySelector('#game-results-panel').innerHTML = game.winners.map((item) => `<div><strong>${escapeHtml(item.name)}</strong><span>${Number.isInteger(item.correct_count) ? `${item.correct_count}题 · ` : ''}${escapeHtml(item.time)}</span></div>`).join('') || '<p class="game-no-winner">暂无参与者</p>';
+        gameResultsContent.dataset.batchSize = String(game.winners.length);
+        gameResultsCaption.textContent = `${game.title} · ${game.winners.length} 人`;
+        gameResultsPanel.innerHTML = game.winners.map((item) => {
+          const score = Number.isInteger(item.correct_count) ? `${item.correct_count} 题 · ` : '';
+          return winnerCell(item.name, score + (item.time || ''));
+        }).join('') || '<p class="game-no-winner">暂无参与者</p>';
       }
+    }
+
+    function winnerCell(name, detail) {
+      const label = escapeHtml(name);
+      return `<div class="batch-winner"><strong title="${label}">${label}</strong><span>${escapeHtml(detail)}</span></div>`;
     }
 
     function renderGamePrompt(element, question) {
@@ -373,11 +386,8 @@
       document.querySelector('#round-winner-caption').textContent = roundNumber === 1
         ? `第 ${displayBatch} 批 · ${displayWinners.length} 人` : '(｡・ω・｡)ﾉ';
       roundOneWinnerPanel.dataset.batchSize = String(displayWinners.length);
-      roundOneWinnerList.innerHTML = displayWinners.map((item) => roundNumber === 1 ? `
-        <div class="batch-winner">
-          <strong title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</strong>
-          <span>${escapeHtml(item.masked_token)}</span>
-        </div>` : `
+      roundOneWinnerList.innerHTML = displayWinners.map((item) => roundNumber === 1
+        ? winnerCell(item.name, item.masked_token) : `
         <div class="round-one-winner">
           <div class="round-one-winner-main">
             <strong>${escapeHtml(item.name)}：</strong>

@@ -47,6 +47,7 @@
           <small id="answer-hint"></small>
         </div>
         <button class="primary" id="answer-button" type="submit">提交答案</button>
+        <p id="answer-submitted" role="status" hidden>提交成功，请等待下一题开始</p>
       </form>
       <div class="game-phone-answer" id="phone-answer-reveal" hidden>
         <p>正确答案</p>
@@ -110,6 +111,8 @@
     const resultCard = document.querySelector('#result-card');
     const joinButton = document.querySelector('#join-button');
     const answerButton = document.querySelector('#answer-button');
+    const answerForm = document.querySelector('#answer-form');
+    const answerSubmitted = document.querySelector('#answer-submitted');
     const messageBox = document.querySelector('#message-box');
     const claimElement = document.querySelector('#claim-card');
     const claimPending = document.querySelector('#claim-pending');
@@ -211,8 +214,31 @@
       return response;
     }
 
-    document.querySelector('#answer-form').addEventListener('submit', async (event) => {
+    function lockAnswerInputs(locked) {
+      answerForm.querySelectorAll('input[name="answer-option"]').forEach((option) => {
+        option.disabled = locked;
+      });
+      document.querySelector('#answer-text').readOnly = locked;
+    }
+
+    function showAnswerSubmission(submitted) {
+      answerButton.hidden = submitted;
+      answerSubmitted.hidden = !submitted;
+      lockAnswerInputs(submitted);
+    }
+
+    function recordAnswerSubmission(questionIndex) {
+      answeredQuestionIndex = Math.max(answeredQuestionIndex, questionIndex);
+      localStorage.setItem(`${playerKey}_answered`, String(answeredQuestionIndex));
+      if (questionIndex === currentQuestionIndex && !questionCard.hidden && !answerForm.hidden) {
+        messageBox.textContent = '';
+        showAnswerSubmission(true);
+      }
+    }
+
+    answerForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (answerButton.disabled || answeredQuestionIndex === currentQuestionIndex) return;
       const selected = document.querySelector('input[name="answer-option"]:checked');
       const answer = document.querySelector('#answer-options').hidden
         ? document.querySelector('#answer-text').value.trim()
@@ -224,6 +250,7 @@
       const submittedQuestion = currentQuestionIndex;
       const submittingRun = joinedRun;
       answerButton.disabled = true;
+      lockAnswerInputs(true);
       messageBox.textContent = '正在提交……';
       try {
         const response = await api('/api/game/answer', { method: 'POST', body: JSON.stringify({
@@ -231,41 +258,28 @@
           question_index: submittedQuestion, answer,
         }) });
         if (joinedRun !== submittingRun) return;
-        answeredQuestionIndex = submittedQuestion;
-        localStorage.setItem(`${playerKey}_answered`, String(answeredQuestionIndex));
         if (!quizPhone && response.claim_token) {
           const receipt = saveClaim(`game${requestedGame}`, response.run_id || joinedRun, response.claim_token,
             document.querySelector('#name').value.trim(), playerId);
           showGameClaim(receipt);
           receiptCard.status('已获得领奖令牌，请妥善保存。');
         }
-        messageBox.textContent = quizPhone ? '' : '提交成功，请保存领奖令牌并等待下一题。';
-        if (quizPhone && state.value?.mode === 'game' && state.value.active_game === 1
-          && (state.value.game.phase !== 'question' || state.value.game.question_index !== submittedQuestion)) {
-          renderGame(state.value.game);
-          return;
-        }
-        showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
+        recordAnswerSubmission(submittedQuestion);
       } catch (error) {
         if (joinedRun !== submittingRun) return;
         try {
           const recovery = await recoverClaim(submittedQuestion);
           if (recovery?.submitted) {
             if (joinedRun !== submittingRun) return;
-            answeredQuestionIndex = submittedQuestion;
-            localStorage.setItem(`${playerKey}_answered`, String(answeredQuestionIndex));
-            messageBox.textContent = quizPhone ? '' : '答案已提交，领奖令牌已找回。';
-            if (quizPhone && state.value?.mode === 'game' && state.value.active_game === 1
-              && (state.value.game.phase !== 'question' || state.value.game.question_index !== submittedQuestion)) {
-              renderGame(state.value.game);
-              return;
-            }
-            showWaiting('答案已提交', quizPhone ? '请抬头看大屏，等待下一题。' : '请保存令牌，等待下一题。');
+            recordAnswerSubmission(submittedQuestion);
             return;
           }
         } catch (_) {}
-        answerButton.disabled = false;
-        messageBox.textContent = error.message;
+        if (joinedRun === submittingRun && currentQuestionIndex === submittedQuestion && !answerForm.hidden) {
+          answerButton.disabled = false;
+          lockAnswerInputs(false);
+          messageBox.textContent = error.message;
+        }
       }
     });
 
@@ -339,22 +353,20 @@
     function renderQuestion(game) {
       const question = game.question;
       currentQuestionIndex = game.question_index;
-      if (answeredQuestionIndex === currentQuestionIndex) {
-        showWaiting('答案已提交', '请抬头看大屏，等待主持人切换下一题。');
-        return;
-      }
+      const submitted = answeredQuestionIndex === currentQuestionIndex;
       showIdentity(false);
       waitCard.hidden = true;
       resultCard.hidden = true;
       questionCard.hidden = false;
       document.querySelector('#phone-timer').hidden = false;
       document.querySelector('#phone-timer-label').textContent = '答题剩余';
-      document.querySelector('#answer-form').hidden = false;
+      answerForm.hidden = false;
       document.querySelector('#phone-answer-reveal').hidden = true;
       const questionKey = `${game.run_id}:${game.question_index}:${game.question_started_at}`;
       if (renderedQuestionKey === questionKey) return;
       renderedQuestionKey = questionKey;
       answerButton.disabled = false;
+      messageBox.textContent = '';
       document.querySelector('#question-number').textContent = `第 ${currentQuestionIndex + 1} / ${game.question_count} 题`;
       renderGamePrompt(document.querySelector('#question-prompt'), question);
       const songName = document.querySelector('#song-name');
@@ -385,13 +397,16 @@
         textInput.maxLength = question.max_length || 30;
         document.querySelector('#answer-hint').textContent = question.max_length ? `最多 ${question.max_length} 个字，不需要输入标点或空格` : '';
       }
+      showAnswerSubmission(submitted);
       clearInterval(countdownTimer);
       const endAt = game.question_started_at + question.duration * 1000;
       const updateCountdown = () => {
         const remainingMs = updatePhoneTimer(endAt, question.duration * 1000);
         if (!remainingMs) {
           answerButton.disabled = true;
-          messageBox.textContent = '本题答题时间已结束，请等待下一题。';
+          if (answeredQuestionIndex !== game.question_index) {
+            messageBox.textContent = '本题答题时间已结束，请等待下一题。';
+          }
           clearInterval(countdownTimer);
         }
       };
@@ -415,7 +430,7 @@
       const image = document.querySelector('#question-image');
       image.hidden = !question.image;
       if (question.image) image.src = question.image;
-      document.querySelector('#answer-form').hidden = true;
+      answerForm.hidden = true;
       document.querySelector('#phone-answer-reveal').hidden = false;
       const optionIndex = question.options ? question.answer.charCodeAt(0) - 65 : -1;
       const answerText = document.querySelector('#phone-answer-text');
@@ -475,7 +490,7 @@
         return;
       }
       const canViewResult = !quizPhone && game.phase === 'results' && Boolean(currentReceipt);
-      const showQuestionSurface = joined && ((game.phase === 'question' && game.question && answeredQuestionIndex !== game.question_index) || (game.phase === 'reveal' && game.question));
+      const showQuestionSurface = joined && game.question && (game.phase === 'question' || game.phase === 'reveal');
       document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
       if (!joined && !canViewResult) {
         showGameClaim(null);

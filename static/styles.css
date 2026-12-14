@@ -109,14 +109,14 @@ body.screen-loading::before { display: none; }
 .round-one-stage.batch-winner-mode { background: #ba0e14; }
 .batch-winner-mode .round-one-canvas { background: #ba0e14 url("/assets/lottery-winners-v2-4k.webp") center / 100% 100% no-repeat; }
 .batch-winner-mode :is(.round-one-corner, .round-one-new-year, .round-one-year) { display: none; }
-.batch-winner-mode .round-one-winner-panel { inset: 17% 7% 9%; display: flex; flex-direction: column; }
-.batch-winner-mode .round-one-winner-panel h1 { flex: none; font-size: 2.1cqw; line-height: 1.4; letter-spacing: .12cqw; }
-.batch-winner-mode #round-winner-caption { display: block; margin-top: .5cqh; color: #ffde9c; font-size: 1.15cqw; }
-.batch-winner-mode .round-one-winner-list { flex: 1; min-height: 0; width: auto; margin: 3.2cqh 0 0; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1.2cqh 1.5cqw; }
+:is(.batch-winner-mode .round-one-winner-panel, .game-results-content) { position: absolute; inset: 17% 7% 9%; display: flex; flex-direction: column; }
+:is(.batch-winner-mode .round-one-winner-panel, .game-results-content) h1 { flex: none; margin: 0; color: #ffff99; text-align: center; font-size: 2.1cqw; font-weight: 400; line-height: 1.4; letter-spacing: .12cqw; }
+:is(.batch-winner-mode #round-winner-caption, #game-results-caption) { display: block; margin-top: .5cqh; color: #ffde9c; font-size: 1.15cqw; }
+:is(.batch-winner-mode .round-one-winner-list, .game-results-panel) { display: grid; flex: 1; min-height: 0; width: auto; margin: 3.2cqh 0 0; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1.2cqh 1.5cqw; }
 .batch-winner { min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .8cqh; color: #fff5d5; text-align: center; }
 .batch-winner strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; overflow-wrap: anywhere; font-size: 1.6cqw; line-height: 1.2; font-weight: 600; }
 .batch-winner span { color: #ffde9c; font: 1.18cqw/1.2 Consolas, monospace; white-space: nowrap; }
-.batch-winner-mode [data-batch-size="20"] .batch-winner strong { font-size: 1.85cqw; }
+:is(.batch-winner-mode [data-batch-size="20"], .game-results-content[data-batch-size="20"]) .batch-winner strong { font-size: 1.85cqw; }
 .admin-terminal .control:disabled { cursor: default; opacity: .55; }
 
 .game-screen-stage { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; overflow: hidden; color: #f7f6dc; background: #8d0000; font-family: DengXian, "等线", "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -132,7 +132,7 @@ body.screen-loading::before { display: none; }
 .game-screen-stage.question-mode .game-question-screen > img,
 .game-screen-stage.question-mode .game-screen-answer { border: 0; }
 .game-screen-stage.question-mode .game-screen-answer { background: none; }
-.game-screen-stage.lobby-mode { background-color: #ba0e14; }
+.game-screen-stage:is(.lobby-mode, .results-mode) { background-color: #ba0e14; }
 .game-screen-stage.lobby-mode .game-screen-canvas > :is(.round-one-corner, .round-one-new-year, .round-one-year) { display: none; }
 .game-screen-stage.lobby-mode.game-round-1 .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-lobby-v2.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.lobby-mode.game-round-2 .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-lobby-v2.webp') center / 100% 100% no-repeat; }
@@ -181,12 +181,6 @@ body.screen-loading::before { display: none; }
 .game-results-screen { position: absolute; inset: 0; }
 .game-screen-stage.game-round-1 .game-results-screen { background: #ba0e14 url('/assets/game-round1-results-v2.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.game-round-2 .game-results-screen { background: #ba0e14 url('/assets/game-round2-results-v2.webp') center / 100% 100% no-repeat; }
-.game-results-screen::before { content: ''; position: absolute; inset: 0; background: rgba(105,0,0,.12); }
-.game-results-screen > h1 { position: absolute; top: 14.5%; left: 0; width: 100%; margin: 0; color: #fff1bd; text-align: center; font-size: 1.8cqw; line-height: 1.3; font-weight: 500; letter-spacing: .12cqw; }
-.game-results-panel { position: absolute; top: 23%; left: 7%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); gap: .8cqh 1.2cqw; width: 86%; height: 68%; margin: 0; padding: 1.5cqh 1.4cqw; background: rgba(105,0,0,.38); }
-.game-results-panel > div { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35cqh; text-align: center; }
-.game-results-panel strong { max-width: 100%; overflow: hidden; color: #fff1bd; font-size: 1.2cqw; line-height: 1.25; font-weight: 500; letter-spacing: .04cqw; text-overflow: ellipsis; white-space: nowrap; }
-.game-results-panel span { color: #f7e6bd; font-size: .9cqw; line-height: 1.2; white-space: nowrap; }
 .game-no-winner { grid-column: 1 / -1; align-self: center; color: #ffff99; text-align: center; font-size: 1.4cqw; }
 
 .game-phone-body { min-height: 100vh; font-family: DengXian, "等线", "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -226,6 +220,7 @@ body.game-question-mode .game-phone-timer { border-top: 0; background: #8d0000; 
 .game-answer-options.image-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .game-answer-options.image-options .game-answer-option > span { aspect-ratio: 1; justify-content: center; padding: 10px; }
 .game-answer-options.image-options .game-answer-option img { width: 100%; height: 100%; max-height: 150px; }
+#answer-submitted { display: grid; place-items: center; min-height: 48px; margin: 20px 0 0; padding: 8px; color: var(--cream); font-size: 16px; text-align: center; }
 .game-phone-answer { display: grid; gap: 12px; margin-top: 24px; padding: 24px; border: 1px solid rgba(255,255,153,.65); border-radius: 16px; background: rgba(255,221,126,.12); text-align: center; }
 .game-phone-answer p { margin: 0; color: #daad88; letter-spacing: .2em; }
 .game-phone-answer strong { color: #ffff99; font-size: clamp(28px, 7vw, 42px); font-weight: 400; line-height: 1.3; }

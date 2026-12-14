@@ -113,6 +113,7 @@
   color: #47280b;
   box-shadow: none;
 }
+.quiz-phone #answer-submitted { min-height: 44px; margin-top: 12px; color: var(--quiz-cream); }
 .quiz-phone #question-image { max-height: 24svh; object-fit: contain; }
 .quiz-phone #phone-answer-reveal { padding: 12px; background: rgba(109, 4, 8, .82); }
 .quiz-phone #phone-answer-reveal strong { color: var(--quiz-cream); font-size: clamp(20px, 6vw, 27px); }
