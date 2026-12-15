@@ -18,8 +18,6 @@
             <div class="status-line">当前轮次：<strong id="current-round">-</strong> · 状态：<strong id="current-status">-</strong></div>
             <div class="controls" id="round-controls"></div>
             <div class="controls">
-              <button class="control" id="pause">暂停收集</button>
-              <button class="control" id="resume">继续收集</button>
               <button class="control" id="draw">暂停并抽取第 1 批（30 人）</button>
               <button class="control danger" id="reset">重置现场状态</button>
             </div>
@@ -114,8 +112,6 @@
       } catch (error) { feedback.textContent = error.message; }
     }
 
-    document.querySelector('#pause').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'pause' });
-    document.querySelector('#resume').onclick = () => action('/api/admin/round', { round: latest.active_round, action: 'resume' });
     document.querySelector('#draw').onclick = async () => {
       const button = document.querySelector('#draw');
       button.disabled = true;
