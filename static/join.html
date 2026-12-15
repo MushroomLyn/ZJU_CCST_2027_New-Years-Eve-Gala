@@ -217,7 +217,9 @@
     });
 
     subscribe(updateForm);
-    fetchState().then(establishCheckin);
+    fetchState().then(establishCheckin).catch(() => {
+      messageBox.textContent = '暂时无法获取现场状态，请刷新后重试。';
+    });
     startEvents();
   </script>
 </body>

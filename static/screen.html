@@ -395,7 +395,8 @@
     }
 
     subscribe(render);
-    fetchState().then(startEvents);
+    fetchState().catch(() => {});
+    startEvents();
     });
   </script>
 </body>

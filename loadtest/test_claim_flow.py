@@ -261,6 +261,8 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         # Starting a new draw after the games must not inherit the previous draw.
         new_run = lottery("start")
         assert new_run["round_one_run_id"] != first["run_id"]
+        status, closed = request("/api/lottery/result", {"participation_token": second["participation_token"]})
+        assert status == 200 and closed["status"] == "closed" and "claim_token" not in closed
         paused = lottery("pause")
         assert paused["winners"] == [] and paused["rounds"]["1"]["drawn"] == 0
         assert not paused["rounds"]["1"]["show_results"]

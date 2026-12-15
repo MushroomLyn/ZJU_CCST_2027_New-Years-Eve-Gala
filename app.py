@@ -899,7 +899,9 @@ class Handler(BaseHTTPRequestHandler):
                     "prize_id": claim.get("prize_id", ""),
                     "prize": LOTTERY_PRIZES.get(claim.get("prize_id"), claim.get("prize", "三等奖")),
                 })
-            elif not current_run or state["rounds"]["1"]["draw_complete"]:
+            elif not current_run:
+                result["status"] = "closed"
+            elif state["rounds"]["1"]["draw_complete"] and state["rounds"]["1"]["drawn"]:
                 result["status"] = "lost"
             else:
                 result["status"] = "pending"

@@ -1,11 +1,16 @@
 const state = {
   value: null,
   listeners: [],
+  eventVersion: 0,
 };
 
 async function fetchState() {
+  const eventVersion = state.eventVersion;
   const response = await fetch('/api/state', { cache: 'no-store' });
-  state.value = await response.json();
+  if (!response.ok) throw new Error('暂时无法获取现场状态');
+  const value = await response.json();
+  if (eventVersion !== state.eventVersion) return state.value;
+  state.value = value;
   state.listeners.forEach((listener) => listener(state.value));
   return state.value;
 }
@@ -21,6 +26,7 @@ function startEvents() {
   const events = new EventSource('/api/events');
   events.onmessage = (event) => {
     state.value = JSON.parse(event.data);
+    state.eventVersion += 1;
     state.listeners.forEach((listener) => listener(state.value));
   };
   events.onerror = () => {

@@ -59,6 +59,10 @@ function setupLotteryMobile(form) {
     return participant.token ? { participation_token: participant.token } : { claim_token: participant.legacyToken };
   }
 
+  function matchesResult(participant) {
+    return Boolean(result && result.runId === participant.runId && result.participantId === participant.participantId);
+  }
+
   async function fetchResult(participant) {
     const key = `${participant.runId}:${participant.participantId}`;
     if (requestedIdentity === key) return;
@@ -71,7 +75,7 @@ function setupLotteryMobile(form) {
         body: JSON.stringify(credentialsFor(participant)),
       });
       if (!response.ok && response.status !== 404) throw new Error('暂时无法获取开奖结果');
-      const value = response.ok ? await response.json() : { status: 'lost' };
+      const value = response.ok ? await response.json() : { status: 'closed' };
       const current = participantFor(latest);
       if (current?.runId !== participant.runId || current?.participantId !== participant.participantId) return;
       if (value.status === 'pending') {
@@ -102,7 +106,7 @@ function setupLotteryMobile(form) {
       return;
     }
     prefetchResults();
-    const matchingResult = result?.runId === participant.runId && result?.participantId === participant.participantId;
+    const matchingResult = matchesResult(participant);
     if (matchingResult && result.status === 'won') {
       setView('won');
       if (displayedReceipt !== result) {
@@ -115,13 +119,22 @@ function setupLotteryMobile(form) {
       award.hidden = false;
       return;
     }
+    if (matchingResult && result.status === 'closed') {
+      const wasShowingHome = view === 'home';
+      setView('home');
+      if (!wasShowingHome || !message.textContent) {
+        message.textContent = '原场次的参与记录已结束或已重置。请扫描当前大屏二维码参加本场抽奖。';
+      }
+      return;
+    }
     const currentRun = participant.runId === value.round_one_run_id;
+    const round = value.rounds['1'];
     const announcedWinner = currentRun && value.winners.some((winner) => winner.round === 1
       && winner.run_id === participant.runId && winner.participant_id === participant.participantId);
     if ((matchingResult && result.status === 'lost')
-      || (currentRun && value.rounds['1'].draw_complete && !announcedWinner)) {
+      || (currentRun && round.draw_complete && round.drawn > 0 && !announcedWinner)) {
       setView('lost');
-    } else if (announcedWinner || !currentRun) {
+    } else if (announcedWinner || !currentRun || round.draw_complete) {
       setView('drawing');
       fetchResult(participant);
     } else {
@@ -133,8 +146,11 @@ function setupLotteryMobile(form) {
   return {
     update,
     credentials(runId) {
-      if (participation?.runId === runId) return credentialsFor(participation);
+      if (participation?.runId === runId) {
+        return matchesResult(participation) && result.status === 'closed' ? {} : credentialsFor(participation);
+      }
       const saved = findSavedClaim('round1', runId);
+      if (saved && matchesResult({ runId, participantId: saved.participantId }) && result.status === 'closed') return {};
       return saved ? { claim_token: saved.token } : {};
     },
     accept(response, value) {
