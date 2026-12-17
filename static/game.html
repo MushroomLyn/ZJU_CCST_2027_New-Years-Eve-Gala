@@ -457,12 +457,12 @@
         return;
       }
       if (!claimElement.hidden) receiptCard.show(null);
-      const showQuestionSurface = joined && game.question && (game.phase === 'question' || game.phase === 'reveal');
+      const isReveal = game.phase === 'reveal' || game.phase === 'finished';
+      const showQuestionSurface = joined && game.question && (game.phase === 'question' || isReveal);
       document.body.classList.toggle('game-question-mode', Boolean(showQuestionSurface));
       if (!joined) return;
       if (game.phase === 'question' && game.question) renderQuestion(game);
-      else if (game.phase === 'reveal' && game.question) renderReveal(game);
-      else if (game.phase === 'finished') showWaiting('答题结束', '全部题目已完成，请等待现场公布胜利名单。');
+      else if (isReveal && game.question) renderReveal(game);
       else if (game.phase === 'lobby') showWaiting('欢迎你', '你已经成功加入游戏，请等待游戏开启。', playerNickname);
       else showWaiting('加入成功', '本轮游戏尚未开始，请等待现场指引。');
     }

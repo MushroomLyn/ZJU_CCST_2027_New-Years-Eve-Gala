@@ -31,7 +31,6 @@ MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_QUESTION_SECONDS = 15
-GAME_ANSWER_REVEAL_SECONDS = 10
 LOTTERY_BATCH_PRIZES = (
     ("toothbrush",) * 15 + ("dryer",) * 15,
     ("speaker",) * 20,
@@ -332,6 +331,14 @@ class EventClient:
             self.stream.flush()
 
 
+def game_join_open(game):
+    phase = game["phase"]
+    return phase in ("lobby", "question") or (
+        phase == "reveal"
+        and game["question_index"] + 1 < len(GAME_QUESTIONS[str(game["number"])])
+    )
+
+
 def public_state():
     with state_lock:
         result = json.loads(json.dumps({
@@ -348,10 +355,10 @@ def public_state():
             "run_id": game.get("run_id", ""),
             "title": game["title"],
             "phase": game["phase"],
+            "join_open": game_join_open(game),
             "question_index": game["question_index"],
             "question_started_at": game["question_started_at"],
             "reveal_started_at": game.get("reveal_started_at", 0),
-            "reveal_duration": GAME_ANSWER_REVEAL_SECONDS,
             "question_count": len(GAME_QUESTIONS[game_number]),
             "participant_count": len(game["participants"]),
             "submitted_count": game["submitted_count"],
@@ -540,43 +547,26 @@ def claim_info(claim):
     }
 
 
-def schedule_game_advance(number, question_index, phase, started_at, due_at):
-    def advance():
-        next_schedule = None
+def schedule_question_reveal(number, question_index, started_at):
+    def reveal():
         with state_lock:
             game = state["games"].get(str(number), {})
             if (
                 state.get("mode") != "game"
                 or state.get("active_game") != number
-                or game.get("phase") != phase
+                or game.get("phase") != "question"
                 or game.get("question_index") != question_index
-                or game.get("question_started_at" if phase == "question" else "reveal_started_at") != started_at
+                or game.get("question_started_at") != started_at
             ):
                 return
-            if phase == "question":
-                game["phase"] = "reveal"
-                game["reveal_started_at"] = int(time.time() * 1000)
-                state["last_event"] = f"《{game['title']}》第 {question_index + 1} 题公布正确答案"
-                next_schedule = (number, question_index, "reveal", game["reveal_started_at"], game["reveal_started_at"] + GAME_ANSWER_REVEAL_SECONDS * 1000)
-            else:
-                next_index = question_index + 1
-                if next_index >= len(GAME_QUESTIONS[str(number)]):
-                    game["phase"] = "finished"
-                    state["last_event"] = f"《{game['title']}》答题结束，等待公布胜利名单"
-                else:
-                    game["phase"] = "question"
-                    game["question_index"] = next_index
-                    game["question_started_at"] = int(time.time() * 1000)
-                    game["reveal_started_at"] = 0
-                    game["submitted_count"] = 0
-                    state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
-                    next_schedule = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + GAME_QUESTION_SECONDS * 1000)
+            game["phase"] = "reveal"
+            game["reveal_started_at"] = int(time.time() * 1000)
+            state["last_event"] = f"《{game['title']}》第 {question_index + 1} 题公布正确答案"
             persist()
         emit()
-        if next_schedule:
-            schedule_game_advance(*next_schedule)
 
-    timer = threading.Timer(max(0, (due_at - int(time.time() * 1000)) / 1000), advance)
+    due_at = started_at + GAME_QUESTION_SECONDS * 1000
+    timer = threading.Timer(max(0, (due_at - int(time.time() * 1000)) / 1000), reveal)
     timer.daemon = True
     timer.start()
 
@@ -592,13 +582,7 @@ def resume_game_schedule():
     if not 0 <= index < len(GAME_QUESTIONS[str(number)]):
         return
     if game.get("phase") == "question":
-        started_at = game["question_started_at"]
-        due_at = started_at + GAME_QUESTION_SECONDS * 1000
-        schedule_game_advance(number, index, "question", started_at, due_at)
-    elif game.get("phase") == "reveal":
-        started_at = game["reveal_started_at"]
-        due_at = started_at + GAME_ANSWER_REVEAL_SECONDS * 1000
-        schedule_game_advance(number, index, "reveal", started_at, due_at)
+        schedule_question_reveal(number, index, game["question_started_at"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -638,6 +622,32 @@ class Handler(BaseHTTPRequestHandler):
             ADMIN_TOKEN and hmac.compare_digest(admin_token, ADMIN_TOKEN)
         )
 
+    def side_screen_authorized(self):
+        side_token = self.headers.get("X-Side-Screen-Token", "").encode("utf-8")
+        expected = hmac.new(SCREEN_TOKEN.encode("utf-8"), b"side-screen-display", hashlib.sha256).hexdigest()[:32]
+        return (SCREEN_TOKEN and hmac.compare_digest(side_token, expected.encode("ascii"))) or self.screen_authorized()
+
+    def send_presence(self, scope, path):
+        token = make_presence_token(scope)
+        bucket = int(token.partition(".")[0])
+        now = time.time()
+        self.send_json({
+            "path": f"{path}#presence={token}",
+            "refresh_after": max(0, (bucket + 1) * PRESENCE_BUCKET_SECONDS - now),
+            "expires_in": max(0, (bucket + 2) * PRESENCE_BUCKET_SECONDS - now),
+        })
+
+    def send_side_screen_presence(self, requested_scope):
+        with state_lock:
+            number = state["active_game"]
+            scope = f"game{number}"
+            game = state["games"][str(number)]
+            available = state["mode"] == "game" and requested_scope == scope and game_join_open(game)
+        if not available:
+            self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
+            return
+        self.send_presence(scope, f"/game?game={number}")
+
     def read_body(self):
         length = int(self.headers.get("Content-Length", "0"))
         if length > 2_000_000:
@@ -647,6 +657,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/api/side-screen/presence":
+            if not self.side_screen_authorized():
+                self.send_json({"error": "请使用侧屏专用网址"}, HTTPStatus.UNAUTHORIZED)
+                return
+            self.send_side_screen_presence(parse_qs(parsed.query).get("scope", [""])[0])
+            return
         if parsed.path == "/api/screen/presence":
             if not self.screen_authorized():
                 self.send_json({"error": "需要现场大屏凭证"}, HTTPStatus.UNAUTHORIZED)
@@ -667,14 +683,10 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 scope = f"round{round_value}"
                 path = f"/join?round={round_value}"
-            token = make_presence_token(scope)
-            bucket = int(token.partition(".")[0])
-            now = time.time()
-            self.send_json({
-                "path": f"{path}#presence={token}",
-                "refresh_after": max(0, (bucket + 1) * PRESENCE_BUCKET_SECONDS - now),
-                "expires_in": max(0, (bucket + 2) * PRESENCE_BUCKET_SECONDS - now),
-            })
+            self.send_presence(scope, path)
+            return
+        if parsed.path == "/api/screen/clock":
+            self.send_json({"server_time_ms": time.time_ns() // 1_000_000})
             return
         if parsed.path == "/api/state":
             self.send_json(public_state())
@@ -717,6 +729,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path in ("/", "/screen"):
             self.serve_file("screen.html")
+            return
+        if parsed.path == "/side-screen":
+            self.serve_file("side-screen.html")
             return
         if parsed.path == "/join":
             self.serve_file("join.html")
@@ -921,7 +936,7 @@ class Handler(BaseHTTPRequestHandler):
         with state_lock:
             if scope.startswith("game"):
                 game = state["games"][str(number)]
-                if state["mode"] != "game" or state["active_game"] != number or game["phase"] not in ("lobby", "question"):
+                if state["mode"] != "game" or state["active_game"] != number or not game_join_open(game):
                     self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
                     return
             elif round_value != state["active_round"] or not state["collecting"] or state["mode"] != "lottery":
@@ -944,7 +959,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         with state_lock:
             game = state["games"][str(number)]
-            if state["mode"] != "game" or state["active_game"] != number or game["phase"] not in ("lobby", "question"):
+            if state["mode"] != "game" or state["active_game"] != number or not game_join_open(game):
                 self.send_json({"error": "当前游戏暂未开放参与"}, HTTPStatus.CONFLICT)
                 return
             player_id = uuid.uuid4().hex
@@ -1076,9 +1091,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         schedule_args = None
         with state_lock:
+            game = state["games"][str(number)]
+            if action == "next":
+                if (
+                    state["mode"] != "game"
+                    or state["active_game"] != number
+                    or body.get("run_id", game["run_id"]) != game["run_id"]
+                    or body.get("question_index", game["question_index"]) != game["question_index"]
+                ):
+                    self.send_json({"error": "当前题目已变化，请刷新后再试"}, HTTPStatus.CONFLICT)
+                    return
+                if game["phase"] != "reveal":
+                    self.send_json({"error": "请等本题公布答案后再切题"}, HTTPStatus.CONFLICT)
+                    return
+                if game["question_index"] + 1 >= len(GAME_QUESTIONS[str(number)]):
+                    self.send_json({"error": "已经是最后一题，请公布胜利名单"}, HTTPStatus.CONFLICT)
+                    return
             state["mode"] = "game"
             state["active_game"] = number
-            game = state["games"][str(number)]
             if action == "lobby":
                 state["games"][str(number)] = initial_game(number)
                 game = state["games"][str(number)]
@@ -1089,16 +1119,13 @@ class Handler(BaseHTTPRequestHandler):
                 state["last_event"] = f"游戏第 {number} 轮待机"
             elif action in ("start", "next"):
                 next_index = 0 if action == "start" else game["question_index"] + 1
-                if next_index >= len(GAME_QUESTIONS[str(number)]):
-                    self.send_json({"error": "已经是最后一题，请公布胜利名单"}, HTTPStatus.CONFLICT)
-                    return
                 game["phase"] = "question"
                 game["question_index"] = next_index
                 game["question_started_at"] = int(time.time() * 1000)
                 game["reveal_started_at"] = 0
                 game["submitted_count"] = 0
                 state["last_event"] = f"《{game['title']}》第 {next_index + 1} 题开始"
-                schedule_args = (number, next_index, "question", game["question_started_at"], game["question_started_at"] + GAME_QUESTION_SECONDS * 1000)
+                schedule_args = (number, next_index, game["question_started_at"])
             elif action == "results":
                 game["winners"] = rank_game_participants(number, game)
                 for claim in state["claims"].values():
@@ -1115,7 +1142,7 @@ class Handler(BaseHTTPRequestHandler):
             persist()
         emit()
         if schedule_args:
-            schedule_game_advance(*schedule_args)
+            schedule_question_reveal(*schedule_args)
         self.send_json({"ok": True, "state": public_state()})
 
     def receive_gift(self, name, student_id):
@@ -1400,16 +1427,17 @@ class Handler(BaseHTTPRequestHandler):
             ".jpg": "image/jpeg",
             ".jpeg": "image/jpeg",
             ".svg": "image/svg+xml",
+            ".mp3": "audio/mpeg",
         }.get(candidate.suffix.lower(), "application/octet-stream")
-        cache_image = candidate.suffix.lower() in (".png", ".webp", ".jpg", ".jpeg", ".svg")
+        cache_asset = candidate.suffix.lower() in (".png", ".webp", ".jpg", ".jpeg", ".svg", ".mp3")
         etag = '"' + hashlib.sha256(body).hexdigest() + '"'
-        not_modified = cache_image and self.headers.get("If-None-Match") == etag
+        not_modified = cache_asset and self.headers.get("If-None-Match") == etag
         self.send_response(HTTPStatus.NOT_MODIFIED if not_modified else HTTPStatus.OK)
         self.send_header("Content-Type", content_type)
         if not not_modified:
             self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "public, max-age=86400" if cache_image else "no-store")
-        if cache_image:
+        self.send_header("Cache-Control", "public, max-age=86400" if cache_asset else "no-store")
+        if cache_asset:
             self.send_header("ETag", etag)
         self.end_headers()
         if not not_modified:

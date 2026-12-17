@@ -183,7 +183,16 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
                 players.append(joined)
             assert players[0]["player_id"] != players[1]["player_id"]
             started = admin("/api/admin/game", {"game": number, "action": "start"})["state"]["game"]
-            assert started["question"]["duration"] == 15 and started["reveal_duration"] == 10
+            assert started["question"]["duration"] == 15 and "reveal_duration" not in started
+            assert started["join_open"]
+            status, late_player = request("/api/game/join", {
+                "game": number, "nickname": "中途加入", "checkin_token": checkin(f"game{number}"),
+            })
+            assert status == 200 and late_player["game"]["phase"] == "question"
+            assert "answer" not in late_player["game"]["question"]
+            next_action = {"game": number, "action": "next", "run_id": started["run_id"], "question_index": 0}
+            status, _ = request("/api/admin/game", next_action, admin=True)
+            assert status == 409
             payload = {"game": number, "player_id": players[0]["player_id"], "player_token": players[0]["player_token"],
                        "question_index": 0, "answer": answer}
             if number == 2:
@@ -225,6 +234,30 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
             assert status == 403, wrong_player
             status, public = request("/api/state")
             assert game_token not in json.dumps(public, ensure_ascii=False)
+            with app.state_lock:
+                game = app.state["games"][str(number)]
+                game["phase"] = "reveal"
+            status, revealed_join = request("/api/game/join", {
+                "game": number, "nickname": "答案公布时加入", "checkin_token": checkin(f"game{number}"),
+            })
+            assert status == 200 and revealed_join["game"]["question"]["answer"] == answer
+            next_game = admin("/api/admin/game", next_action)["state"]["game"]
+            assert next_game["phase"] == "question" and next_game["question_index"] == 1
+            assert next_game["join_open"] and next_game["question"]["duration"] == 15
+            ticket = checkin(f"game{number}")
+            with app.state_lock:
+                game["phase"] = "reveal"
+                game["question_index"] = next_game["question_count"] - 1
+            status, final_answer = request("/api/state")
+            assert status == 200 and not final_answer["game"]["join_open"]
+            status, _ = request("/api/game/join", {
+                "game": number, "nickname": "最后一题后加入", "checkin_token": ticket,
+            })
+            assert status == 409
+            status, _ = request("/api/presence/checkin", {
+                "scope": f"game{number}", "presence_token": app.make_presence_token(f"game{number}"),
+            })
+            assert status == 409
             rank = app.rank_game_participants
             with patch.object(app, "rank_game_participants", lambda *args: rank(*args)[:1]):
                 result = admin("/api/admin/game", {"game": number, "action": "results"})

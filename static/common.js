@@ -4,12 +4,13 @@ const state = {
   eventVersion: 0,
 };
 
-async function fetchState() {
+async function fetchState({ signal, skipUnchanged = false } = {}) {
   const eventVersion = state.eventVersion;
-  const response = await fetch('/api/state', { cache: 'no-store' });
+  const response = await fetch('/api/state', { cache: 'no-store', signal });
   if (!response.ok) throw new Error('暂时无法获取现场状态');
   const value = await response.json();
   if (eventVersion !== state.eventVersion) return state.value;
+  if (skipUnchanged && JSON.stringify(value) === JSON.stringify(state.value)) return state.value;
   state.value = value;
   state.listeners.forEach((listener) => listener(state.value));
   return state.value;
@@ -33,6 +34,23 @@ function startEvents() {
     events.close();
     setTimeout(startEvents, 1500);
   };
+}
+
+function startScreenUpdates() {
+  async function refresh() {
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 3000);
+    try {
+      await fetchState({ signal: request.signal, skipUnchanged: true });
+    } catch (_) {
+      // Keep showing the latest state while waiting for a successful update.
+    } finally {
+      clearTimeout(timeout);
+      setTimeout(refresh, 2000);
+    }
+  }
+  refresh();
+  startEvents();
 }
 
 function qrUrl(target, { dark = '000000', light = 'ffffff', margin = 4 } = {}) {
@@ -62,7 +80,7 @@ function api(path, options = {}) {
   });
 }
 
-function createPresenceQr(headers, render) {
+function createPresenceQr(headers, render, endpoint = '/api/screen/presence') {
   let current = null;
   let refreshTimer;
   let expiryTimer;
@@ -76,7 +94,7 @@ function createPresenceQr(headers, render) {
     try {
       const query = context.scope.startsWith('game')
         ? `scope=${context.scope}` : `round=${context.scope.slice(5)}`;
-      const value = await api(`/api/screen/presence?${query}`, {
+      const value = await api(`${endpoint}?${query}`, {
         headers, cache: 'no-store', signal: request.signal,
       });
       if (current !== context) return;

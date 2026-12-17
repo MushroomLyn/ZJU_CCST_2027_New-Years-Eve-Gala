@@ -87,34 +87,23 @@ with tempfile.TemporaryDirectory() as directory:
         assert reset.public_state()["game"]["question"]["duration"] == 15
         scheduled.pop(0).callback()
         assert game["phase"] == "reveal"
-        assert 9 <= scheduled[0].delay <= 10.1
+        assert not scheduled
         revealed = reset.public_state()["game"]["question"]
         assert revealed["answer"] == "D" and len(revealed["options"]) == 4
 
         restarted_reveal = load_app(root / "app.py")
-        recovery_schedule = []
-        with patch.object(restarted_reveal, "schedule_game_advance", lambda *args: recovery_schedule.append(args)):
-            restarted_reveal.resume_game_schedule()
-        assert recovery_schedule == [(2, 0, "reveal", game["reveal_started_at"],
-                                      game["reveal_started_at"] + 10000)]
-
-        scheduled.pop(0).callback()
-        assert game["phase"] == "question" and game["question_index"] == 1
-        assert 14 <= scheduled[0].delay <= 15
-        assert "answer" not in reset.public_state()["game"]["question"]
-        scheduled.clear()
+        restarted_reveal.resume_game_schedule()
+        assert restarted_reveal.public_state()["game"]["phase"] == "reveal"
+        assert not scheduled
 
         game["phase"] = "question"
         game["question_index"] = 9
         game["question_started_at"] = int(time.time() * 1000)
         reset.resume_game_schedule()
         scheduled.pop(0).callback()
-        assert game["phase"] == "reveal"
-        scheduled.pop(0).callback()
-        assert game["phase"] == "finished"
-        finished = load_app(root / "app.py").public_state()["game"]
-        assert finished["phase"] == "finished" and finished["question_index"] == 9
-        assert finished["question"]["answer"] == reset.GAME_QUESTIONS["2"][-1]["answer"]
+        final_answer = load_app(root / "app.py").public_state()["game"]
+        assert final_answer["phase"] == "reveal" and final_answer["question_index"] == 9
+        assert final_answer["question"]["answer"] == reset.GAME_QUESTIONS["2"][-1]["answer"]
         assert not scheduled
 
-print("Journal recovery and ten-second lyric answer reveal checks passed")
+print("Journal recovery and manual lyric question progression checks passed")

@@ -56,11 +56,13 @@
           <h1 id="game-screen-title">趣味问答</h1>
           <h2>扫描二维码参与游戏</h2>
         </div>
-        <div class="game-lobby-qr">
+      </section>
+      <div class="game-join-qr" id="game-join-qr" hidden>
+        <div class="game-join-qr-code">
           <img id="game-qr" alt="扫描二维码参与游戏">
           <div class="round-one-qr-status" id="game-qr-status">扫码暂未开放</div>
         </div>
-      </section>
+      </div>
 
       <section class="game-question-screen" id="game-question-screen" hidden>
         <header><span id="game-question-progress">第 1/10 题</span></header>
@@ -118,6 +120,8 @@
       <div class="footer" id="screen-footer">最新祝福从下方进入 · 屏幕容量有限时按 FIFO 滚动展示</div>
     </div>
   </main>
+  <audio id="screen-soundtrack" preload="none"></audio>
+  <button id="screen-sound-button" class="screen-sound-button" type="button" hidden>开启声音</button>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
     const roundTitle = document.querySelector('#round-title');
@@ -138,6 +142,7 @@
     const gameResultsContent = gameResultsScreen.querySelector('.game-results-content');
     const gameResultsCaption = document.querySelector('#game-results-caption');
     const gameResultsPanel = document.querySelector('#game-results-panel');
+    const gameJoinQr = document.querySelector('#game-join-qr');
     const gameQr = document.querySelector('#game-qr');
     const gameQrStatus = document.querySelector('#game-qr-status');
     const roundOneFeed = document.querySelector('#round-one-feed');
@@ -157,9 +162,85 @@
     const displayToken = suppliedDisplayToken || localStorage.getItem('ny_screen_token') || '';
     if (suppliedDisplayToken) history.replaceState(null, '', location.pathname + location.search);
     let gameCountdownTimer;
+    let screenClockOffset = null;
+    let clockSyncTimer;
+    let clockSyncInFlight = false;
+
+    async function syncScreenClock() {
+      if (clockSyncInFlight) return;
+      clockSyncInFlight = true;
+      clearTimeout(clockSyncTimer);
+      const request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 2500);
+      try {
+        const sentAt = performance.now();
+        const { server_time_ms: serverTime } = await api('/api/screen/clock', {
+          cache: 'no-store', signal: request.signal,
+        });
+        const receivedAt = performance.now();
+        if (Number.isFinite(serverTime)) {
+          screenClockOffset = serverTime - (sentAt + receivedAt) / 2;
+        }
+      } catch (_) {
+        // Keep the previous calibration during a temporary connection failure.
+      } finally {
+        clearTimeout(timeout);
+        clockSyncInFlight = false;
+        clockSyncTimer = setTimeout(syncScreenClock, screenClockOffset === null ? 1500 : 30000);
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncScreenClock();
+    });
+
+    const soundtrack = document.querySelector('#screen-soundtrack');
+    const soundButton = document.querySelector('#screen-sound-button');
+    const playedClipKey = 'ny_last_played_lyric_clip';
+    let audioCue = null;
+    let audioAttempt = 0;
+
+    async function playSoundtrack() {
+      const attempt = ++audioAttempt;
+      try {
+        await soundtrack.play();
+        if (attempt !== audioAttempt) return;
+        soundButton.hidden = true;
+        if (!soundtrack.loop) {
+          try { sessionStorage.setItem(playedClipKey, audioCue); } catch (_) {}
+        }
+      } catch (error) {
+        if (attempt !== audioAttempt || error.name === 'AbortError') return;
+        soundButton.textContent = error.name === 'NotAllowedError' ? '开启声音' : '重试播放';
+        soundButton.hidden = false;
+      }
+    }
+
+    soundButton.addEventListener('click', playSoundtrack);
+
+    function setScreenAudio(file, loop = false, cue = file) {
+      if (audioCue === cue) return;
+      audioCue = cue;
+      audioAttempt++;
+      soundButton.hidden = true;
+      soundtrack.pause();
+      let clipAlreadyPlayed = false;
+      try { clipAlreadyPlayed = !loop && sessionStorage.getItem(playedClipKey) === cue; } catch (_) {}
+      if (!file || clipAlreadyPlayed) {
+        soundtrack.removeAttribute('src');
+        soundtrack.load();
+        return;
+      }
+      soundtrack.loop = loop;
+      soundtrack.src = `/assets/audio/${file}.mp3`;
+      playSoundtrack();
+    }
 
     function renderPresenceQr(scope, target, message) {
       const targetsGame = scope?.startsWith('game');
+      const colors = targetsGame
+        ? { dark: '8d0000', light: 'f7f6dc' }
+        : { dark: 'f7f6dc', light: scope === 'round1' ? 'ba0e14' : '8d0000' };
       for (const [isGame, image, status] of [
         [false, roundOneQr, roundOneQrStatus],
         [true, gameQr, gameQrStatus],
@@ -167,9 +248,6 @@
         const isTarget = scope && targetsGame === isGame;
         if (isTarget && target) {
           if (image.dataset.target !== target) {
-            const colors = isGame
-              ? { dark: '8d0000', light: 'f7f6dc' }
-              : { dark: 'f7f6dc', light: scope === 'round1' ? 'ba0e14' : '8d0000' };
             image.src = qrUrl(target, { ...colors, margin: 0 });
             image.dataset.target = target;
           }
@@ -195,12 +273,21 @@
       const isQuestion = (game.phase === 'question' || isReveal) && Boolean(game.question);
       const isLobby = game.phase === 'lobby' || game.phase === 'idle';
       const isResults = game.phase === 'results';
+      if (isResults) {
+        setScreenAudio('results', true);
+      } else if (game.number === 2 && game.phase === 'question' && isQuestion) {
+        const cue = `${game.run_id}:${game.question_index}:${game.question_started_at}`;
+        setScreenAudio(`lyric-question-${game.question_index + 1}`, false, cue);
+      } else {
+        setScreenAudio(null);
+      }
       gameScreenStage.classList.toggle('game-round-1', game.number === 1);
       gameScreenStage.classList.toggle('game-round-2', game.number === 2);
       gameScreenStage.classList.toggle('lobby-mode', isLobby);
       gameScreenStage.classList.toggle('question-mode', isQuestion);
       gameScreenStage.classList.toggle('results-mode', isResults);
       gameLobby.hidden = !isLobby;
+      gameJoinQr.hidden = !isLobby;
       gameQuestionScreen.hidden = !isQuestion;
       document.querySelector('#game-screen-timer').hidden = !isQuestion || isReveal;
       gameResultsScreen.hidden = !isResults;
@@ -246,9 +333,11 @@
           const durationMs = question.duration * 1000;
           const endAt = game.question_started_at + durationMs;
           const tick = () => {
-            const remainingMs = Math.max(0, endAt - Date.now());
-            const fraction = Math.min(1, remainingMs / durationMs);
-            document.querySelector('#game-screen-countdown').textContent = `${Math.ceil(remainingMs / 1000)} 秒`;
+            const remainingMs = screenClockOffset === null ? null
+              : Math.max(0, Math.min(durationMs, endAt - (performance.now() + screenClockOffset)));
+            const fraction = (remainingMs ?? 0) / durationMs;
+            document.querySelector('#game-screen-countdown').textContent = remainingMs === null
+              ? '同步中…' : `${Math.ceil(remainingMs / 1000)} 秒`;
             document.querySelector('#game-screen-timer-fill').style.transform = `scaleX(${fraction})`;
             document.querySelector('#game-screen-timer .game-timer-track').setAttribute('aria-valuenow', String(Math.round(100 * fraction)));
           };
@@ -318,6 +407,9 @@
       const roundWinners = value.winners.filter((item) => item.round === roundNumber
         && (roundNumber !== 1 || item.run_id === value.round_one_run_id));
       const winnerMode = !value.collecting && roundWinners.length > 0 && (roundNumber !== 1 || round.show_results);
+      if (winnerMode) setScreenAudio('results', true);
+      else if (roundNumber === 1 && value.collecting && !round.draw_complete) setScreenAudio('blessings', true);
+      else setScreenAudio(null);
       const wishRound = roundNumber === 2;
       const giftRound = roundNumber === 3;
       const thirdRoundWinnerMode = winnerMode && giftRound;
@@ -355,7 +447,7 @@
     function render(value) {
       const gameMode = value.mode === 'game';
       const scope = gameMode
-        ? (value.game.phase === 'lobby' ? `game${value.active_game}` : null)
+        ? (value.game.phase === 'lobby' && value.game.join_open ? `game${value.active_game}` : null)
         : (value.collecting && !value.rounds[String(value.active_round)]?.draw_complete ? `round${value.active_round}` : null);
       updatePresenceQr(scope, gameMode ? value.game.run_id : value.round_one_run_id);
       const designedRound = value.active_round === 1 || value.active_round === 2 || value.active_round === 3;
@@ -372,6 +464,7 @@
         renderDesignedRound(value);
         return;
       }
+      setScreenAudio(null);
       const round = value.rounds[String(value.active_round)];
       roundTitle.textContent = round.title;
       roundPrize.textContent = round.prize;
@@ -395,8 +488,8 @@
     }
 
     subscribe(render);
-    fetchState().catch(() => {});
-    startEvents();
+    syncScreenClock();
+    startScreenUpdates();
     });
   </script>
 </body>

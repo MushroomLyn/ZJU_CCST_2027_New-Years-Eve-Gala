@@ -16,7 +16,9 @@
           <h2>现场控制</h2>
           <div class="admin-control-stack">
             <div class="status-line">当前轮次：<strong id="current-round">-</strong> · 状态：<strong id="current-status">-</strong></div>
-            <div class="controls" id="round-controls"></div>
+            <div class="controls" id="round-controls">
+              <button class="control" id="lottery-round">切到三等奖抽奖</button>
+            </div>
             <div class="controls">
               <button class="control" id="draw" disabled>暂停并抽取第 1 批（30 人）</button>
               <button class="control danger" id="reset">重置现场状态</button>
@@ -26,8 +28,8 @@
               <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
             </div>
             <div class="controls">
-              <button class="control" id="game-start">开始第 1 题</button>
-              <button class="control" id="game-next">下一题</button>
+              <button class="control" id="game-start" disabled>开始第 1 题</button>
+              <button class="control" id="game-next" disabled>下一题</button>
               <button class="control" id="game-results">公布胜利名单</button>
               <button class="control" id="game-idle">游戏待机</button>
             </div>
@@ -65,8 +67,12 @@
     const qr = document.querySelector('#qr');
     const qrStatus = document.querySelector('#admin-qr-status');
     const joinLink = document.querySelector('#join-link');
+    const gameStartButton = document.querySelector('#game-start');
+    const gameNextButton = document.querySelector('#game-next');
+    const lotteryRoundButton = document.querySelector('#lottery-round');
     let latest;
     let drawPending = false;
+    let gameStartPending = false;
     const updateAdminQr = createPresenceQr(headers, (_, link, message) => {
       qr.hidden = !link;
       qrStatus.hidden = Boolean(link);
@@ -87,11 +93,14 @@
       latest = value;
       const round = value.rounds[String(value.active_round)];
       const gameMode = value.mode === 'game';
+      gameStartButton.disabled = gameStartPending;
+      gameNextButton.disabled = !gameMode || value.game.phase !== 'reveal'
+        || value.game.question_index + 1 >= value.game.question_count;
       document.querySelector('#current-round').textContent = gameMode ? `游戏 ${value.active_game} · ${value.game.title}` : `${value.active_round} · ${round.prize} · ${round.title}`;
       document.querySelector('#current-status').textContent = gameMode ? value.game.phase : (value.collecting ? '收集中' : '已暂停');
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
       const scope = gameMode
-        ? (['lobby', 'question'].includes(value.game.phase) ? `game${value.active_game}` : null)
+        ? (value.game.join_open ? `game${value.active_game}` : null)
         : (value.collecting && !round.draw_complete ? `round${value.active_round}` : null);
       updateAdminQr(scope, gameMode ? value.game.run_id : value.round_one_run_id);
       const drawButton = document.querySelector('#draw');
@@ -100,23 +109,48 @@
       drawButton.textContent = completed >= 2 ? `抽奖已完成（${firstRound.drawn} 人）`
         : `暂停并抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
       drawButton.disabled = drawPending || gameMode || completed >= 2;
-      document.querySelector('#round-controls').innerHTML = `<button class="control ${!gameMode && value.active_round === 1 ? 'active' : ''}" data-round="1">切到三等奖抽奖</button>`;
-      document.querySelectorAll('[data-round]').forEach((button) => button.onclick = () => action('/api/admin/round', { round: Number(button.dataset.round), action: 'start' }));
+      lotteryRoundButton.classList.toggle('active', !gameMode && value.active_round === 1);
     }
 
-    async function action(path, body) {
+    async function refreshAdminState() {
+      const previous = latest;
+      const request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 3000);
       try {
-        const response = await api(path, { method: 'POST', headers, body: JSON.stringify(body) });
-        feedback.textContent = response.winners ? `第 ${response.batch} 批已抽出 ${response.winners.length} 位中奖观众`
-          : response.winner ? `恭喜 ${response.winner.name} 获得${response.winner.prize}！` : '操作成功';
-        if (response.state) render(response.state);
-      } catch (error) {
-        const isDraw = path === '/api/admin/draw';
-        feedback.textContent = isDraw ? `开奖请求未确认：${error.message}` : error.message;
-        if (isDraw) await fetchState().catch(() => {});
+        const value = await api('/api/state', { cache: 'no-store', signal: request.signal });
+        if (previous === latest) render(value);
+      } catch (_) {
+        // Live events or the next poll will refresh the console after a connection failure.
+      } finally {
+        clearTimeout(timeout);
       }
     }
 
+    async function pollAdminState() {
+      await refreshAdminState();
+      setTimeout(pollAdminState, 2000);
+    }
+
+    async function action(path, body) {
+      const previous = latest;
+      const starting = path === '/api/admin/game' && body.action === 'start';
+      try {
+        const response = await api(path, { method: 'POST', headers, body: JSON.stringify(body) });
+        feedback.textContent = response.winners ? `第 ${response.batch} 批已抽出 ${response.winners.length} 位中奖观众`
+          : response.winner ? `恭喜 ${response.winner.name} 获得${response.winner.prize}！`
+          : starting ? `已开启《${response.state.game.title}》第 1 题` : '操作成功';
+        if (response.state && previous === latest) render(response.state);
+      } catch (error) {
+        const isDraw = path === '/api/admin/draw';
+        feedback.textContent = isDraw ? `开奖请求未确认：${error.message}`
+          : starting ? `开题请求未确认：${error.message}` : error.message;
+        if (isDraw || starting || (path === '/api/admin/game' && body.action === 'next')) {
+          await refreshAdminState();
+        }
+      }
+    }
+
+    lotteryRoundButton.onclick = () => action('/api/admin/round', { round: 1, action: 'start' });
     document.querySelector('#draw').onclick = async () => {
       const button = document.querySelector('#draw');
       if (!latest || drawPending || button.disabled) return;
@@ -154,13 +188,29 @@
         action('/api/admin/game', { game: Number(button.dataset.gameLobby), action: 'lobby' });
       }
     });
-    document.querySelector('#game-start').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'start' });
-    document.querySelector('#game-next').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'next' });
+    gameStartButton.onclick = async () => {
+      if (!latest || gameStartPending) return;
+      gameStartPending = true;
+      gameStartButton.disabled = true;
+      feedback.textContent = `正在开启《${latest.game.title}》第 1 题…`;
+      try {
+        await action('/api/admin/game', { game: latest.active_game, action: 'start' });
+      } finally {
+        gameStartPending = false;
+        gameStartButton.disabled = false;
+      }
+    };
+    gameNextButton.onclick = () => {
+      const game = latest.game;
+      action('/api/admin/game', {
+        game: game.number, action: 'next', run_id: game.run_id, question_index: game.question_index,
+      });
+    };
     document.querySelector('#game-results').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'results' });
     document.querySelector('#game-idle').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'idle' });
     document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单、观众令牌、领奖记录和弹幕都会清空。')) action('/api/admin/reset', {}); };
     subscribe(render);
-    fetchState().catch(() => {});
+    pollAdminState();
     startEvents();
     });
   </script>
