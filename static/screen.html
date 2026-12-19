@@ -420,7 +420,7 @@
         && (roundNumber !== 1 || item.run_id === value.round_one_run_id));
       const winnerMode = !value.collecting && roundWinners.length > 0 && (roundNumber !== 1 || round.show_results);
       if (winnerMode) setScreenAudio('results', true);
-      else if (roundNumber === 1 && value.collecting && !round.draw_complete) setScreenAudio('blessings', true);
+      else if (roundNumber === 1 && value.collecting && !round.draw_complete) setScreenAudio('blessings-medley-v2', true);
       else setScreenAudio(null);
       const wishRound = roundNumber === 2;
       const giftRound = roundNumber === 3;
