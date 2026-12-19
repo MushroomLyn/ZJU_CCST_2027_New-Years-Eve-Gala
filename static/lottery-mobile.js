@@ -35,7 +35,7 @@ function setupLotteryMobile(form) {
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'image';
-      link.href = `/assets/lottery-mobile-${image}-v2.webp`;
+      link.href = `/assets/lottery-mobile-${image}-v4.webp`;
       document.head.append(link);
     }
   }

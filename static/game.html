@@ -113,8 +113,8 @@
       ? '恭喜您获胜！奖品：蕉下帆布包' : '恭喜您获胜！奖品：500ml哈尔斯保温杯';
     const artPrefix = isLyricGame ? 'lyric' : 'quiz';
     const artStates = isLyricGame
-      ? ['question-v2', 'winner-v2', 'thanks-v2']
-      : ['wait-v3', 'question-v3', 'winner-v2', 'thanks-v2'];
+      ? ['question-v4', 'winner-v4', 'thanks-v4']
+      : ['wait-v4', 'question-v4', 'winner-v4', 'thanks-v4'];
     for (const name of artStates) {
       const link = document.createElement('link');
       link.rel = 'prefetch';
@@ -305,6 +305,18 @@
 
     function renderGamePrompt(element, question) {
       element.classList.toggle('lyric-prompt', Boolean(question.song));
+      const emojiMatch = !question.song && question.prompt.match(/^(看\s*emoji\s*猜成语)[：:]\s*(.+)$/i);
+      element.classList.toggle('emoji-prompt', Boolean(emojiMatch));
+      if (emojiMatch) {
+        const label = document.createElement('span');
+        label.className = 'emoji-prompt-label';
+        label.textContent = emojiMatch[1];
+        const glyphs = document.createElement('span');
+        glyphs.className = 'emoji-prompt-glyphs';
+        glyphs.textContent = emojiMatch[2];
+        element.replaceChildren(label, glyphs);
+        return;
+      }
       if (!question.song) {
         element.textContent = question.prompt;
         return;
