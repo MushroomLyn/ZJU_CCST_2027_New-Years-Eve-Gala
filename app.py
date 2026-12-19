@@ -730,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/screen"):
             self.serve_file("screen.html")
             return
-        if parsed.path == "/side-screen":
+        if parsed.path in ("/side-screen", "/left-screen", "/right-screen"):
             self.serve_file("side-screen.html")
             return
         if parsed.path == "/join":

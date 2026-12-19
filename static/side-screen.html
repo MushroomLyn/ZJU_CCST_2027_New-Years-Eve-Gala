@@ -4,111 +4,66 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 侧屏</title>
-  <link rel="preload" href="/assets/side-screen-background.webp" as="image">
-  <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
   <style>
-    [hidden] { display: none !important; }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #ba0e14;
+    }
     body {
       display: grid;
       place-items: center;
-      min-height: 100vh;
-      margin: 0;
-      overflow: hidden;
-      color: white;
-      background: #ba0e14;
-      font-family: DengXian, "等线", "Microsoft YaHei", sans-serif;
     }
-    #placeholder { margin: 0; font-size: clamp(24px, 4vw, 80px); }
-    #join-stage {
+    #side-stage {
       position: relative;
-      display: grid;
-      place-items: center;
-      width: min(100vw, 177.7778vh);
-      aspect-ratio: 16 / 9;
-      container-type: inline-size;
-      background: #ba0e14 url('/assets/side-screen-background.webp') center / 100% 100% no-repeat;
-    }
-    .sponsor-wordmark {
-      position: absolute;
-      top: 10%;
-      left: 22.5%;
-      width: 7.5%;
-      height: 4.1%;
-      background: #ba0e14;
-    }
-    .sponsor-wordmark::after {
-      position: absolute;
-      inset: 0;
-      content: "";
-      background: #ffcf40;
-      mask: url('/assets/side-screen-sponsor-cn.png') 58% 89% / 134% auto no-repeat;
-    }
-    #join-qr, #join-status { width: 24cqw; aspect-ratio: 1; }
-    #join-status {
-      display: grid;
-      place-items: center;
-      box-sizing: border-box;
-      padding: 1cqw;
-      text-align: center;
-      color: #ffff99;
-      font-size: 1.4cqw;
+      width: min(100vw, calc(100vh * 8 / 9));
+      height: min(100vh, calc(100vw * 9 / 8));
+      background: #ba0e14 center / 100% 100% no-repeat;
     }
   </style>
 </head>
 <body>
-  <p id="placeholder">PPT待填充</p>
-  <main id="join-stage" hidden>
-    <span class="sponsor-wordmark" aria-hidden="true"></span>
-    <img id="join-qr" alt="扫码参与当前游戏" hidden>
-    <p id="join-status" role="status" hidden></p>
-  </main>
+  <main id="side-stage" aria-label="晚会侧屏"></main>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
-      const placeholder = document.querySelector('#placeholder');
-      const stage = document.querySelector('#join-stage');
-      const qr = document.querySelector('#join-qr');
-      const status = document.querySelector('#join-status');
-      const hash = new URLSearchParams(location.hash.slice(1));
-      const sideToken = hash.get('side_token');
-      const suppliedToken = hash.get('display_token');
-      const displayToken = suppliedToken || localStorage.getItem('ny_screen_token') || '';
-      if (suppliedToken) {
-        localStorage.setItem('ny_screen_token', suppliedToken);
-        history.replaceState(null, '', location.pathname + location.search);
+      const stage = document.querySelector('#side-stage');
+      const params = new URLSearchParams(location.search);
+      const sideParam = (params.get('side') || '').toLowerCase();
+      const side = location.pathname === '/right-screen' || sideParam === 'right' ? 'right' : 'left';
+      document.title = `新年晚会 · ${side === 'right' ? '右侧屏' : '左侧屏'}`;
+      stage.setAttribute('aria-label', side === 'right' ? '晚会右侧屏' : '晚会左侧屏');
+
+      const assets = {
+        lottery: `/assets/side-${side}-lottery-v4.webp`,
+        game1: `/assets/side-${side}-game1-v4.webp`,
+        game2: `/assets/side-${side}-game2-v4.webp`,
+      };
+
+      Object.values(assets).forEach((href, index) => {
+        const link = document.createElement('link');
+        link.rel = index === 0 ? 'preload' : 'prefetch';
+        link.as = 'image';
+        link.href = href;
+        document.head.append(link);
+      });
+
+      let currentScene = '';
+      function renderScene(scene) {
+        if (currentScene === scene) return;
+        currentScene = scene;
+        stage.style.backgroundImage = `url("${assets[scene]}")`;
       }
 
-      const wifiHost = new URLSearchParams(location.search).get('qr_host') || '';
-      const audienceOrigin = location.hostname === '127.0.0.1' && /^\d{1,3}(?:\.\d{1,3}){3}:18080$/.test(wifiHost)
-        ? 'http://' + wifiHost : location.origin;
-
-      function showQr(scope, target, message) {
-        qr.hidden = !target;
-        status.hidden = !scope || Boolean(target);
-        if (target) {
-          const joinUrl = audienceOrigin + target.slice(location.origin.length);
-          if (qr.dataset.target !== joinUrl) {
-            qr.src = qrUrl(joinUrl, { dark: '8d0000', light: 'f7f6dc' });
-            qr.dataset.target = joinUrl;
-          }
-        } else {
-          qr.removeAttribute('src');
-          delete qr.dataset.target;
-          status.textContent = scope ? message : '';
-        }
-      }
-
-      const updateQr = createPresenceQr({
-        'X-Side-Screen-Token': sideToken || '',
-        'X-Screen-Token': displayToken,
-      }, showQr, '/api/side-screen/presence');
-
+      renderScene('lottery');
       subscribe((value) => {
-        const { game } = value;
-        const active = value.mode === 'game' && ['lobby', 'question', 'reveal'].includes(game.phase);
-        placeholder.hidden = active;
-        stage.hidden = !active;
-        updateQr(active && game.join_open ? `game${game.number}` : null, game.run_id);
+        const scene = value.mode === 'game'
+          ? (value.active_game === 2 ? 'game2' : 'game1')
+          : 'lottery';
+        renderScene(scene);
       });
       startScreenUpdates();
     });

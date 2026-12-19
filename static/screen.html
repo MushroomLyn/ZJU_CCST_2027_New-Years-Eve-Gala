@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>计算机学院新年晚会 · 抽奖大屏</title>
-  <link rel="preload" as="image" href="/assets/lottery-round1-lobby-v3.webp">
-  <link rel="prefetch" as="image" href="/assets/lottery-winners-v3-4k.webp">
-  <link rel="prefetch" as="image" href="/assets/game-round1-lobby-v2.webp">
-  <link rel="prefetch" as="image" href="/assets/game-round1-results-v3.webp">
-  <link rel="prefetch" as="image" href="/assets/game-round2-lobby-v3.webp">
-  <link rel="prefetch" as="image" href="/assets/game-round2-results-v3.webp">
+  <link rel="preload" as="image" href="/assets/lottery-round1-lobby-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/lottery-winners-v4-4k.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round1-lobby-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round1-results-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round2-lobby-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round2-results-v4.webp">
   <link rel="stylesheet" href="/styles.css">
   <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
@@ -362,6 +362,18 @@
 
     function renderGamePrompt(element, question) {
       element.classList.toggle('lyric-prompt', Boolean(question.song));
+      const emojiMatch = !question.song && question.prompt.match(/^(看\s*emoji\s*猜成语)[：:]\s*(.+)$/i);
+      element.classList.toggle('emoji-prompt', Boolean(emojiMatch));
+      if (emojiMatch) {
+        const label = document.createElement('span');
+        label.className = 'emoji-prompt-label';
+        label.textContent = emojiMatch[1];
+        const glyphs = document.createElement('span');
+        glyphs.className = 'emoji-prompt-glyphs';
+        glyphs.textContent = emojiMatch[2];
+        element.replaceChildren(label, glyphs);
+        return;
+      }
       if (!question.song) {
         element.textContent = question.prompt;
         return;
