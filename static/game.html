@@ -2,7 +2,7 @@
 <html lang="zh-CN" class="game-phone-theme">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>新年晚会 · 游戏答题</title>
   <script>
     const requestedGame = new URLSearchParams(location.search).get('game') === '2' ? 2 : 1;
@@ -56,8 +56,8 @@
     <section class="claim-card game-claim-card" id="claim-card" hidden>
       <h2 id="game-claim-title">恭喜您获胜！</h2>
       <div id="claim-details">
-        <code data-claim-code></code>
         <p id="game-claim-instructions">以下是您的获奖凭证</p>
+        <code data-claim-code></code>
         <div class="claim-actions">
           <button type="button" data-copy-claim>复制令牌</button>
           <button type="button" data-save-claim>下载保存</button>
@@ -111,15 +111,13 @@
     document.querySelector('#identity-title').textContent = isLyricGame ? '加入歌词接龙' : '加入趣味问答';
     document.querySelector('#game-claim-title').textContent = isLyricGame
       ? '恭喜您获胜！奖品：蕉下帆布包' : '恭喜您获胜！奖品：500ml哈尔斯保温杯';
-    const artPrefix = isLyricGame ? 'lyric' : 'quiz';
-    const artStates = isLyricGame
-      ? ['question-v4', 'winner-v4', 'thanks-v4']
-      : ['wait-v4', 'question-v4', 'winner-v4', 'thanks-v4'];
+    const artPrefix = isLyricGame ? 'pony' : 'lion';
+    const artStates = ['title', 'watermark', 'winner', 'thanks'];
     for (const name of artStates) {
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'image';
-      link.href = `/assets/${artPrefix}-mobile-${name}.webp`;
+      link.href = `/assets/${artPrefix}-${name}.webp`;
       document.head.append(link);
     }
     document.querySelector('#name').value = playerNickname;
