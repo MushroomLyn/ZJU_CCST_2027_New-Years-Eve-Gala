@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 侧屏</title>
+  <link rel="preload" as="image" href="/assets/side-left-lottery-v4.webp">
+  <link rel="preload" as="image" href="/assets/side-right-lottery-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/side-left-game1-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/side-right-game1-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/side-left-game2-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/side-right-game2-v4.webp">
   <script src="/common.js" defer></script>
   <style>
     * { box-sizing: border-box; }
@@ -19,43 +25,42 @@
       place-items: center;
     }
     #side-stage {
-      position: relative;
-      width: min(100vw, calc(100vh * 8 / 9));
-      height: min(100vh, calc(100vw * 9 / 8));
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: min(100vw, 177.7778vh);
+      height: min(100vh, 56.25vw);
+      background: #ba0e14;
+    }
+    .side-panel {
+      width: 100%;
+      height: 100%;
       background: #ba0e14 center / 100% 100% no-repeat;
     }
   </style>
 </head>
 <body>
-  <main id="side-stage" aria-label="晚会侧屏"></main>
+  <main id="side-stage" aria-label="晚会侧屏">
+    <div id="side-left" class="side-panel" aria-label="左侧屏"></div>
+    <div id="side-right" class="side-panel" aria-label="右侧屏"></div>
+  </main>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
-      const stage = document.querySelector('#side-stage');
-      const params = new URLSearchParams(location.search);
-      const sideParam = (params.get('side') || '').toLowerCase();
-      const side = location.pathname === '/right-screen' || sideParam === 'right' ? 'right' : 'left';
-      document.title = `新年晚会 · ${side === 'right' ? '右侧屏' : '左侧屏'}`;
-      stage.setAttribute('aria-label', side === 'right' ? '晚会右侧屏' : '晚会左侧屏');
+      const leftPanel = document.querySelector('#side-left');
+      const rightPanel = document.querySelector('#side-right');
 
       const assets = {
-        lottery: `/assets/side-${side}-lottery-v4.webp`,
-        game1: `/assets/side-${side}-game1-v4.webp`,
-        game2: `/assets/side-${side}-game2-v4.webp`,
+        lottery: ['/assets/side-left-lottery-v4.webp', '/assets/side-right-lottery-v4.webp'],
+        game1: ['/assets/side-left-game1-v4.webp', '/assets/side-right-game1-v4.webp'],
+        game2: ['/assets/side-left-game2-v4.webp', '/assets/side-right-game2-v4.webp'],
       };
-
-      Object.values(assets).forEach((href, index) => {
-        const link = document.createElement('link');
-        link.rel = index === 0 ? 'preload' : 'prefetch';
-        link.as = 'image';
-        link.href = href;
-        document.head.append(link);
-      });
 
       let currentScene = '';
       function renderScene(scene) {
         if (currentScene === scene) return;
         currentScene = scene;
-        stage.style.backgroundImage = `url("${assets[scene]}")`;
+        const [leftUrl, rightUrl] = assets[scene];
+        leftPanel.style.backgroundImage = `url("${leftUrl}")`;
+        rightPanel.style.backgroundImage = `url("${rightUrl}")`;
       }
 
       renderScene('lottery');
