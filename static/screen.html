@@ -383,7 +383,10 @@
         element.textContent = question.prompt;
         return;
       }
-      element.replaceChildren(...question.prompt.trim().split(/\s+/).map((line) => {
+      const lines = question.prompt.includes('\n')
+        ? question.prompt.trim().split(/\n+/)
+        : question.prompt.trim().split(/\s+/);
+      element.replaceChildren(...lines.map((line) => {
         const span = document.createElement('span');
         span.className = 'lyric-line';
         span.textContent = line;
