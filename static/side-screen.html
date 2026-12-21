@@ -4,15 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>新年晚会 · 侧屏</title>
-  <link rel="preload" as="image" href="/assets/side-left-lottery-v4.webp">
-  <link rel="preload" as="image" href="/assets/side-right-lottery-v4.webp">
-  <link rel="prefetch" as="image" href="/assets/side-left-game1-v4.webp">
-  <link rel="prefetch" as="image" href="/assets/side-right-game1-v4.webp">
-  <link rel="prefetch" as="image" href="/assets/side-left-game2-v4.webp">
-  <link rel="prefetch" as="image" href="/assets/side-right-game2-v4.webp">
+  <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
   <style>
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     html, body {
       width: 100%;
       height: 100%;
@@ -25,43 +21,122 @@
       place-items: center;
     }
     #side-stage {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      width: min(100vw, 177.7778vh);
-      height: min(100vh, 56.25vw);
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      container-type: inline-size;
       background: #ba0e14;
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
     }
-    .side-panel {
-      width: 100%;
-      height: 100%;
-      background: #ba0e14 center / 100% 100% no-repeat;
+    #side-stage.game-scene .side-background { display: none; }
+    .side-background {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 50%;
+      background: center / 100% 100% no-repeat;
+    }
+    #side-left { left: 0; }
+    #side-right { right: 0; }
+    #join-codes { position: absolute; inset: 0; }
+    .join-qr {
+      position: absolute;
+      top: 42%;
+      width: 13.5cqw;
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+    }
+    #join-qr { left: 12.5%; }
+    #join-qr-right { left: 87.5%; }
+    #join-status {
+      position: absolute;
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      max-width: 28cqw;
+      margin: 0;
+      color: #ffff99;
+      font: 1.4cqw/1.6 DengXian, "等线", "Microsoft YaHei", sans-serif;
+      text-align: center;
     }
   </style>
 </head>
 <body>
   <main id="side-stage" aria-label="晚会侧屏">
-    <div id="side-left" class="side-panel" aria-label="左侧屏"></div>
-    <div id="side-right" class="side-panel" aria-label="右侧屏"></div>
+    <div id="side-left" class="side-background"></div>
+    <div id="side-right" class="side-background"></div>
+    <div id="join-codes" hidden>
+      <img id="join-qr" class="join-qr" alt="扫码参与当前游戏">
+      <img id="join-qr-right" class="join-qr" alt="">
+    </div>
+    <p id="join-status" role="status" hidden></p>
   </main>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
-      const leftPanel = document.querySelector('#side-left');
-      const rightPanel = document.querySelector('#side-right');
+      const stage = document.querySelector('#side-stage');
+      const backgrounds = [document.querySelector('#side-left'), document.querySelector('#side-right')];
+      const codes = document.querySelector('#join-codes');
+      const images = codes.querySelectorAll('img');
+      const status = document.querySelector('#join-status');
+      const hash = new URLSearchParams(location.hash.slice(1));
+      const sideToken = hash.get('side_token') || '';
+      const suppliedToken = hash.get('display_token');
+      const displayToken = suppliedToken || localStorage.getItem('ny_screen_token') || '';
+      if (suppliedToken) {
+        localStorage.setItem('ny_screen_token', suppliedToken);
+        history.replaceState(null, '', location.pathname + location.search);
+      }
 
       const assets = {
-        lottery: ['/assets/side-left-lottery-v4.webp', '/assets/side-right-lottery-v4.webp'],
-        game1: ['/assets/side-left-game1-v4.webp', '/assets/side-right-game1-v4.webp'],
-        game2: ['/assets/side-left-game2-v4.webp', '/assets/side-right-game2-v4.webp'],
+        lottery: ['side-left-lottery-v4.webp', 'side-right-lottery-v4.webp'],
+        game: 'side-game-background-v4.png',
       };
+
+      Object.values(assets).flat().forEach((file, index) => {
+        const link = document.createElement('link');
+        link.rel = index < 2 ? 'preload' : 'prefetch';
+        link.as = 'image';
+        link.href = `/assets/${file}`;
+        document.head.append(link);
+      });
 
       let currentScene = '';
       function renderScene(scene) {
         if (currentScene === scene) return;
         currentScene = scene;
-        const [leftUrl, rightUrl] = assets[scene];
-        leftPanel.style.backgroundImage = `url("${leftUrl}")`;
-        rightPanel.style.backgroundImage = `url("${rightUrl}")`;
+        const isGame = scene !== 'lottery';
+        stage.classList.toggle('game-scene', isGame);
+        stage.style.backgroundImage = isGame ? `url("/assets/${assets.game}")` : '';
+        backgrounds.forEach((background, index) => {
+          background.style.backgroundImage = `url("/assets/${assets.lottery[index]}")`;
+        });
       }
+
+      const updateQr = createPresenceQr({
+        'X-Side-Screen-Token': sideToken,
+        'X-Screen-Token': displayToken,
+      }, (scope, target, message) => {
+        codes.hidden = !target;
+        status.hidden = !scope || Boolean(target);
+        if (target) {
+          if (codes.dataset.target !== target) {
+            const source = qrUrl(target, { dark: '8d0000', light: 'f7f6dc' });
+            for (const image of images) {
+              image.src = source;
+              image.dataset.target = target;
+            }
+            codes.dataset.target = target;
+          }
+        } else {
+          for (const image of images) {
+            image.removeAttribute('src');
+            delete image.dataset.target;
+          }
+          delete codes.dataset.target;
+          status.textContent = scope ? message : '';
+        }
+      }, '/api/side-screen/presence');
 
       renderScene('lottery');
       subscribe((value) => {
@@ -69,6 +144,10 @@
           ? (value.active_game === 2 ? 'game2' : 'game1')
           : 'lottery';
         renderScene(scene);
+        const { game } = value;
+        const open = value.mode === 'game' && game.join_open
+          && ['lobby', 'question', 'reveal'].includes(game.phase);
+        updateQr(open ? `game${game.number}` : null, game.run_id);
       });
       startScreenUpdates();
     });
