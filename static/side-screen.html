@@ -90,7 +90,9 @@
 
       const assets = {
         lottery: ['side-left-lottery-v4.webp', 'side-right-lottery-v4.webp'],
-        game: 'side-game-background-v4.png',
+        game1: ['side-left-game1-v4.webp', 'side-right-game1-v4.webp'],
+        game2: ['side-left-game2-v4.webp', 'side-right-game2-v4.webp'],
+        gameQr: 'side-game-background-v4.png',
       };
 
       Object.values(assets).flat().forEach((file, index) => {
@@ -105,12 +107,15 @@
       function renderScene(scene) {
         if (currentScene === scene) return;
         currentScene = scene;
-        const isGame = scene !== 'lottery';
-        stage.classList.toggle('game-scene', isGame);
-        stage.style.backgroundImage = isGame ? `url("/assets/${assets.game}")` : '';
-        backgrounds.forEach((background, index) => {
-          background.style.backgroundImage = `url("/assets/${assets.lottery[index]}")`;
-        });
+        const isGameQr = scene === 'gameQr';
+        stage.classList.toggle('game-scene', isGameQr);
+        stage.style.backgroundImage = isGameQr ? `url("/assets/${assets.gameQr}")` : '';
+        if (!isGameQr) {
+          const pair = assets[scene] || assets.lottery;
+          backgrounds.forEach((background, index) => {
+            background.style.backgroundImage = `url("/assets/${pair[index]}")`;
+          });
+        }
       }
 
       const updateQr = createPresenceQr({
@@ -140,13 +145,14 @@
 
       renderScene('lottery');
       subscribe((value) => {
-        const scene = value.mode === 'game'
-          ? (value.active_game === 2 ? 'game2' : 'game1')
-          : 'lottery';
-        renderScene(scene);
         const { game } = value;
-        const open = value.mode === 'game' && game.join_open
+        const isGameQr = value.mode === 'game'
           && ['lobby', 'question', 'reveal'].includes(game.phase);
+        const scene = isGameQr
+          ? 'gameQr'
+          : (value.mode === 'game' ? (value.active_game === 2 ? 'game2' : 'game1') : 'lottery');
+        renderScene(scene);
+        const open = isGameQr && game.join_open;
         updateQr(open ? `game${game.number}` : null, game.run_id);
       });
       startScreenUpdates();

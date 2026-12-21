@@ -147,6 +147,8 @@ body.screen-loading::before { display: none; }
 .game-screen-stage.lobby-mode .game-screen-canvas > :is(.round-one-corner, .round-one-new-year, .round-one-year) { display: none; }
 .game-screen-stage.lobby-mode.game-round-1 .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-lobby-v4.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.lobby-mode.game-round-2 .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-lobby-v4.webp') center / 100% 100% no-repeat; }
+.game-screen-stage.lobby-mode.idle-mode.game-round-1 .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-idle-v4.webp') center / 100% 100% no-repeat; }
+.game-screen-stage.lobby-mode.idle-mode.game-round-2 .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-idle-v4.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.lobby-mode .game-lobby-copy { display: none; }
 .game-lobby { position: absolute; inset: 0; }
 .game-lobby-copy { position: absolute; top: 30.5%; left: 16.5%; width: 32.8%; text-align: center; }

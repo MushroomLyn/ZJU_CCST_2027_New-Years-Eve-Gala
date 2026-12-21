@@ -102,7 +102,7 @@ GAME_QUESTIONS = {
         {"prompt": "图片中的建筑叫什么？", "image": "/assets/game-starlight.jpeg", "options": ["熠熠生辉灯", "求是塔", "求是灯", "灿若星辰灯"], "answer": "D"},
     ],
     "2": [
-        {"prompt": "国有成均 在浙之滨 昔言求是 实启尔求真 习坎示教 始见经纶", "song": "浙江大学校歌", "options": ["无曰一是 无曰随真", "无曰已是 无曰随真", "无曰一是 无曰遂真", "无曰已是 无曰遂真"], "answer": "D"},
+        {"prompt": "国有成均　在浙之滨\n昔言求是　实启尔求真\n习坎示教　始见经纶", "song": "浙江大学校歌", "options": ["无曰一是 无曰随真", "无曰已是 无曰随真", "无曰一是 无曰遂真", "无曰已是 无曰遂真"], "answer": "D"},
         {"prompt": "我祈祷拥有一颗透明的心灵 和会流泪的眼睛", "song": "逃跑计划《夜空中最亮的星》", "options": ["给我再去相信的勇气", "给我再去拥抱的勇气", "给我愿意相信的勇气", "给我再去奔跑的勇气"], "answer": "A"},
         {"prompt": "叠个千纸鹤再系个红飘带 愿善良的人们天天好运来", "song": "《好运来》", "options": ["你健康生活美你勤劳都常在", "你勤劳生活好你健康都常在", "你勤劳生活美你健康春常在", "你勤劳生活美你健康都常在"], "answer": "C"},
         {"prompt": "我恭喜你发财 我恭喜你精彩 最好的请过来 不好的请走开", "song": "刘德华《恭喜发财》", "options": ["礼多人不来", "礼多人不怪", "礼多你不怪", "礼多人喝彩"], "answer": "B"},
@@ -730,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path in ("/", "/screen"):
             self.serve_file("screen.html")
             return
-        if parsed.path in ("/side-screen", "/left-screen", "/right-screen"):
+        if parsed.path == "/side-screen":
             self.serve_file("side-screen.html")
             return
         if parsed.path == "/join":

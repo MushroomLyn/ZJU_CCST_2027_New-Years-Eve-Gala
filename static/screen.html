@@ -6,8 +6,10 @@
   <title>计算机学院新年晚会 · 抽奖大屏</title>
   <link rel="preload" as="image" href="/assets/lottery-round1-lobby-v4.webp">
   <link rel="prefetch" as="image" href="/assets/lottery-winners-v4-4k.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round1-idle-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round1-lobby-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round1-results-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/game-round2-idle-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round2-lobby-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round2-results-v4.webp">
   <link rel="stylesheet" href="/styles.css">
@@ -271,7 +273,9 @@
       const game = value.game;
       const isReveal = game.phase === 'reveal' || game.phase === 'finished';
       const isQuestion = (game.phase === 'question' || isReveal) && Boolean(game.question);
-      const isLobby = game.phase === 'lobby' || game.phase === 'idle';
+      const isIdle = game.phase === 'idle';
+      const isLobby = game.phase === 'lobby';
+      const isEntry = isLobby || isIdle;
       const isResults = game.phase === 'results';
       if (isResults) {
         setScreenAudio('results', true);
@@ -283,10 +287,11 @@
       }
       gameScreenStage.classList.toggle('game-round-1', game.number === 1);
       gameScreenStage.classList.toggle('game-round-2', game.number === 2);
-      gameScreenStage.classList.toggle('lobby-mode', isLobby);
+      gameScreenStage.classList.toggle('idle-mode', isIdle);
+      gameScreenStage.classList.toggle('lobby-mode', isEntry);
       gameScreenStage.classList.toggle('question-mode', isQuestion);
       gameScreenStage.classList.toggle('results-mode', isResults);
-      gameLobby.hidden = !isLobby;
+      gameLobby.hidden = !isEntry;
       gameJoinQr.hidden = !isLobby;
       gameQuestionScreen.hidden = !isQuestion;
       document.querySelector('#game-screen-timer').hidden = !isQuestion || isReveal;
@@ -378,7 +383,10 @@
         element.textContent = question.prompt;
         return;
       }
-      element.replaceChildren(...question.prompt.trim().split(/\s+/).map((line) => {
+      const lines = question.prompt.includes('\n')
+        ? question.prompt.trim().split(/\n+/)
+        : question.prompt.trim().split(/\s+/);
+      element.replaceChildren(...lines.map((line) => {
         const span = document.createElement('span');
         span.className = 'lyric-line';
         span.textContent = line;

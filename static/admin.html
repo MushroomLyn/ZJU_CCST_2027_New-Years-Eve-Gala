@@ -24,14 +24,15 @@
               <button class="control danger" id="reset">重置现场状态</button>
             </div>
             <div class="controls">
+              <button class="control" data-game-idle="1">游戏第一轮 · 待机</button>
               <button class="control" data-game-lobby="1">游戏第一轮 · 扫码页</button>
+              <button class="control" data-game-idle="2">游戏第二轮 · 待机</button>
               <button class="control" data-game-lobby="2">游戏第二轮 · 扫码页</button>
             </div>
             <div class="controls">
               <button class="control" id="game-start" disabled>开始第 1 题</button>
               <button class="control" id="game-next" disabled>下一题</button>
               <button class="control" id="game-results">公布胜利名单</button>
-              <button class="control" id="game-idle">游戏待机</button>
             </div>
           </div>
           <div class="message-box" id="feedback"></div>
@@ -110,6 +111,12 @@
         : `暂停并抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
       drawButton.disabled = drawPending || gameMode || completed >= 2;
       lotteryRoundButton.classList.toggle('active', !gameMode && value.active_round === 1);
+      document.querySelectorAll('[data-game-idle]').forEach((button) => {
+        button.classList.toggle('active', gameMode && value.active_game === Number(button.dataset.gameIdle) && value.game.phase === 'idle');
+      });
+      document.querySelectorAll('[data-game-lobby]').forEach((button) => {
+        button.classList.toggle('active', gameMode && value.active_game === Number(button.dataset.gameLobby) && value.game.phase === 'lobby');
+      });
     }
 
     async function refreshAdminState() {
@@ -183,6 +190,9 @@
     }
     document.querySelector('#verify-claim').onclick = () => checkClaim('verify');
     redeemClaimButton.onclick = () => checkClaim('redeem');
+    document.querySelectorAll('[data-game-idle]').forEach((button) => button.onclick = () => {
+      action('/api/admin/game', { game: Number(button.dataset.gameIdle), action: 'idle' });
+    });
     document.querySelectorAll('[data-game-lobby]').forEach((button) => button.onclick = () => {
       if (confirm(`确认开启游戏第 ${button.dataset.gameLobby} 轮扫码页？该轮此前的参与和答题记录会清空。`)) {
         action('/api/admin/game', { game: Number(button.dataset.gameLobby), action: 'lobby' });
@@ -207,7 +217,6 @@
       });
     };
     document.querySelector('#game-results').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'results' });
-    document.querySelector('#game-idle').onclick = () => action('/api/admin/game', { game: latest.active_game, action: 'idle' });
     document.querySelector('#reset').onclick = () => { if (confirm('确认重置现场状态？获奖名单、观众令牌、领奖记录和弹幕都会清空。')) action('/api/admin/reset', {}); };
     subscribe(render);
     pollAdminState();
