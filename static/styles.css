@@ -95,7 +95,7 @@ body.screen-loading::before { display: none; }
 .blessing-mode .round-one-join { left: 11.1%; top: 34.0%; width: 16.5%; }
 .blessing-mode .round-one-qr-wrap { width: 100%; height: auto; aspect-ratio: 1; margin: 0; background: #ba0e14; }
 .blessing-mode .round-one-qr-status { padding: 0; border: 0; font-size: 1cqw; }
-.blessing-mode .round-one-feed { left: 36.5%; width: 58.5%; top: 15.5%; bottom: 9%; }
+.blessing-mode .round-one-feed { left: 39%; width: 56%; top: 15.5%; bottom: 9%; }
 .blessing-mode .round-one-event { flex: 0 0 calc(100% / 14); align-items: center; margin: 0; }
 .blessing-mode .round-one-event strong { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 
@@ -195,6 +195,16 @@ body.screen-loading::before { display: none; }
 .game-screen-stage.game-round-1.question-mode .game-screen-canvas { background: #ba0e14 url('/assets/game-round1-results-v4.webp') center / 100% 100% no-repeat; }
 .game-screen-stage.game-round-2 .game-results-screen,
 .game-screen-stage.game-round-2.question-mode .game-screen-canvas { background: #ba0e14 url('/assets/game-round2-results-v4.webp') center / 100% 100% no-repeat; }
+/* Both game artworks share this footer. Replace only that small background area
+   during questions and answer reveals; keep the original artwork elsewhere. */
+.game-screen-stage.question-mode .game-screen-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url('/assets/game-question-footer-clean-v1.webp') center / 100% 100% no-repeat;
+  clip-path: inset(90.8% 29.8% 5.4%);
+  pointer-events: none;
+}
 .game-screen-stage.question-mode .game-screen-timer { bottom: 8.6cqh; }
 .game-round-1.question-mode .game-question-screen h1 { margin-block: 1.2cqh 2.2cqh; }
 .game-no-winner { grid-column: 1 / -1; align-self: center; color: #ffff99; text-align: center; font-size: 1.4cqw; }
@@ -315,11 +325,30 @@ button { cursor: pointer; }
   background: var(--lottery-red);
   color: var(--lottery-cream);
   font-family: DengXian, "等线", "PingFang SC", "Microsoft YaHei", sans-serif;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
 }
 .lottery-mobile body::before { display: none; }
-.lottery-mobile .join-page { padding: 0 0 max(20px, env(safe-area-inset-bottom)); }
-.lottery-mobile .join-page .form-layout { display: block; max-width: 480px; margin: 0 auto; }
+.lottery-mobile .join-page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.lottery-mobile .join-page .form-layout {
+  container-type: size;
+  width: min(100%, 480px);
+  height: 100%;
+  margin: 0 auto;
+}
 .lottery-mobile .join-page .form-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -329,16 +358,24 @@ button { cursor: pointer; }
 }
 .lottery-mobile .join-page :is(.form-panel > .eyebrow, .form-panel > h1, #form-intro, .info-card, #student-field) { display: none; }
 .lottery-mobile .lottery-join-art {
-  display: block;
-  /* The editable form starts just below this portion of the design. */
+  container-type: size;
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+}
+.lottery-mobile .lottery-join-art::before {
+  content: "";
+  width: min(100cqw, calc(100cqh * 1125 / 1380));
   aspect-ratio: 1125 / 1380;
   background: var(--lottery-red) url("/assets/lottery-round1-join-v4.webp") center top / 100% auto no-repeat;
 }
-.lottery-mobile .join-page :is(#entry-form, #message-box) { margin-inline: 9.4%; }
+.lottery-mobile .join-page :is(#entry-form, #message-box) { flex: none; width: 81.2%; margin-inline: 0; }
 .lottery-mobile #entry-form {
   display: grid;
-  gap: 12px;
-  padding: 0;
+  gap: clamp(8px, 1.4dvh, 12px);
+  padding: 0 0 clamp(12px, 3dvh, 24px);
   border: 0;
 }
 .lottery-mobile #entry-form .field { position: relative; margin-top: 0; }
@@ -352,7 +389,7 @@ button { cursor: pointer; }
 }
 .lottery-mobile #entry-form :is(input, textarea) {
   display: block;
-  padding: 12px 14px;
+  padding: 10px 14px;
   border: 0;
   border-radius: 12px;
   background: #ffffff;
@@ -362,11 +399,11 @@ button { cursor: pointer; }
   line-height: 1.4;
 }
 .lottery-mobile #entry-form :is(input, textarea):focus { outline: 2px solid #315144; }
-.lottery-mobile #entry-form input { min-height: 48px; }
-.lottery-mobile #entry-form textarea { min-height: clamp(92px, 28vw, 132px); resize: none; }
+.lottery-mobile #entry-form input { height: clamp(42px, 6dvh, 48px); min-height: 0; }
+.lottery-mobile #entry-form textarea { height: clamp(72px, 15dvh, 132px); min-height: 0; resize: none; }
 .lottery-mobile #entry-form :is(input, textarea)::placeholder { color: #8c7a6b; opacity: 1; }
 .lottery-mobile #submit-button {
-  min-height: 50px;
+  min-height: clamp(44px, 6dvh, 50px);
   margin: 4px 0 0;
   padding: 10px 14px;
   border-radius: 12px;
@@ -380,9 +417,10 @@ button { cursor: pointer; }
   transform: none;
 }
 .lottery-mobile #submit-button:focus-visible { outline: 2px solid #315144; outline-offset: 2px; }
-.lottery-mobile #message-box { margin-top: 10px; color: #315144; font-size: 14px; line-height: 1.5; text-align: center; }
+.lottery-mobile #message-box { min-height: 0; margin: 0 0 8px; color: #315144; font-size: 13px; line-height: 1.4; text-align: center; }
 .lottery-mobile #message-box:empty { display: none; }
-.lottery-mobile .lottery-sent-art {
+.lottery-mobile .lottery-sent-art::before {
+  width: min(100cqw, calc(100cqh * 1125 / 1525));
   aspect-ratio: 1125 / 1525;
   background-image: url("/assets/lottery-mobile-sent-v4.webp");
 }
@@ -392,6 +430,12 @@ button { cursor: pointer; }
   color: var(--lottery-cream);
   background: var(--lottery-red) center top / 100% auto no-repeat;
   text-align: center;
+}
+.lottery-mobile .lottery-result {
+  container-type: inline-size;
+  flex: none;
+  width: min(100cqw, calc(100cqh * 1125 / 2436));
+  max-height: 100%;
 }
 .lottery-result::after {
   position: absolute;
@@ -452,6 +496,14 @@ button { cursor: pointer; }
   text-decoration: underline;
 }
 .lottery-award [data-claim-feedback] { position: absolute; inset: 94.2% 5% auto; margin: 0; color: #315144; font-size: 13px; }
+.lottery-mobile .lottery-award [data-claim-code] { font-size: clamp(11px, 4.2cqw, 20px); }
+.lottery-mobile .lottery-save-actions { min-height: 30px; font-size: clamp(11px, 3.5cqw, 16px); }
+.lottery-mobile .lottery-save-actions button { min-height: clamp(30px, 10cqw, 44px); }
+.lottery-mobile .lottery-award [data-claim-feedback] {
+  top: max(94.2%, calc(87.6% + 32px));
+  font-size: clamp(10px, 3cqw, 13px);
+  line-height: 1.2;
+}
 
 .admin-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, .5fr); gap: 20px; }
 .admin-panel { padding: 24px; }

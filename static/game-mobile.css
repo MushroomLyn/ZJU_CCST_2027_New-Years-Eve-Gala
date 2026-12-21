@@ -1,52 +1,80 @@
-.game-phone-theme {
-  --paper: #ba0e14;
-  --cream: #fff8e4;
-  --gold: #ffda79;
-  --entry: url("/assets/lion-entry.webp");
-  --title: url("/assets/lion-title.webp");
-  --watermark: url("/assets/lion-watermark.webp");
-  --winner: url("/assets/lion-winner.webp");
-  --thanks: url("/assets/lion-thanks.webp");
-  --screen: 100vh;
-  --gap: clamp(6px, 1.45vh, 14px);
-}
-@supports (height: 100dvh) {
-  .game-phone-theme { --screen: 100dvh; --gap: clamp(6px, 1.45dvh, 14px); }
+﻿.game-phone-theme {
+  --game-paper: #d2483b;
+  --game-ink: #fff9e9;
+  --game-accent: #ffefa1;
+  --game-button: #ffefa1;
+  --game-button-ink: #b83d42;
+  --game-input-ink: #9e5257;
+  --game-entry: url("/assets/quiz-mobile-entry-v5.webp");
+  --game-wait: url("/assets/quiz-mobile-wait-v5.webp");
+  --game-question: url("/assets/quiz-mobile-question-v5.webp");
+  --game-winner: url("/assets/quiz-mobile-winner-v5.webp");
+  --game-thanks: url("/assets/quiz-mobile-thanks-v5.webp");
 }
 .game-phone-theme[data-game="2"] {
-  --entry: url("/assets/pony-entry.webp");
-  --title: url("/assets/pony-title.webp");
-  --watermark: url("/assets/pony-watermark.webp");
-  --winner: url("/assets/pony-winner.webp");
-  --thanks: url("/assets/pony-thanks.webp");
+  --game-paper: #fff0a4;
+  --game-ink: #6860a8;
+  --game-accent: #cc4266;
+  --game-button: #813f2b;
+  --game-button-ink: #fff3da;
+  --game-input-ink: #6860a8;
+  --game-entry: url("/assets/lyric-mobile-entry-v5.webp");
+  --game-wait: var(--game-entry);
+  --game-question: url("/assets/lyric-mobile-question-v5.webp");
+  --game-winner: url("/assets/lyric-mobile-winner-v5.webp");
+  --game-thanks: url("/assets/lyric-mobile-thanks-v5.webp");
 }
-
 .game-phone-theme body {
-  min-height: var(--screen);
-  background: var(--paper);
-  color: var(--cream);
+  margin: 0;
+  min-height: 0;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--game-paper);
+  color: var(--game-ink);
 }
 .game-phone-theme body::before { display: none; }
 .game-phone-theme .game-phone-shell {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   width: min(100%, 480px);
-  height: var(--screen);
+  height: 100%;
+  margin: 0 auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
            env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .game-phone-theme .game-phone-shell > section {
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 auto;
+  position: relative;
   margin: 0;
-  padding: 0;
-  border: none;
-  background: none;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
   backdrop-filter: none;
 }
-.game-phone-theme :is(#identity-card h2, #identity-form label, #game-claim-title, #result-card h2) {
+.game-phone-theme :is(#identity-card, #wait-card, #claim-card, #result-card) {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  padding: 0;
+  background: var(--game-paper);
+}
+.game-phone-theme .game-poster-canvas {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 1125 / 2436));
+  aspect-ratio: 1125 / 2436;
+  container-type: inline-size;
+  background-color: var(--game-paper);
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+.game-phone-theme #identity-card .game-poster-canvas { background-image: var(--game-entry); }
+.game-phone-theme #wait-card .game-poster-canvas { background-image: var(--game-wait); }
+.game-phone-theme #claim-card .game-poster-canvas { background-image: var(--game-winner); }
+.game-phone-theme #result-card .game-poster-canvas { background-image: var(--game-thanks); }
+.game-phone-theme :is(#identity-title, #identity-form label, #game-claim-title, #game-claim-instructions, #result-card h2) {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -55,229 +83,264 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* Reserve the controls' natural height first. Only the illustration shrinks. */
-.game-phone-theme :is(#identity-card, #wait-card, #claim-card)::before {
-  content: "";
-  flex: 1 1 0;
-  min-height: 48px;
-  background: var(--entry) center bottom / contain no-repeat;
-}
-.game-phone-theme :is(#identity-card, #wait-card, #claim-card) {
-  flex: 1 1 auto;
-  padding-bottom: max(8px, 4vh);
-}
-/* The cloud runs off the right edge of the original artwork. */
-.game-phone-theme[data-game="1"] :is(#identity-card, #wait-card)::before {
-  order: -2;
-  flex-grow: 5;
-  background-position: right bottom;
-}
-.game-phone-theme[data-game="1"] :is(#identity-card, #wait-card)::after {
-  content: "";
-  order: -1;
-  flex: 2 1 0;
-  min-height: 42px;
-  background: url("/assets/lion-wordmark.webp") center / contain no-repeat;
-}
-.game-phone-theme[data-game="2"] :is(#identity-card, #wait-card)::before {
-  background-position: left bottom;
-}
-.game-phone-theme #identity-form {
-  width: clamp(min(82%, 224px), 61%, 300px);
-  margin: min(5vh, 46px) auto 0;
-}
+.game-phone-theme #identity-form { position: absolute; inset: 72.7% 10.4% auto; }
 .game-phone-theme #identity-form .field { margin: 0; }
-.game-phone-theme .field input {
-  min-height: 44px;
-  padding: 10px 14px;
-  border-radius: 5px;
-  background: #fff6e9;
-  color: #571809;
+.game-phone-theme #name {
+  display: block;
+  width: 100%;
+  height: 14.1cqw;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 4.6cqw;
+  background: #fff9ec;
+  color: var(--game-input-ink);
+  font: inherit;
   font-size: 16px;
+  text-align: center;
 }
-.game-phone-theme #name { background: #f3bbb0; }
-.game-phone-theme #name::placeholder { color: #87402e; }
-.game-phone-theme .primary {
-  min-height: 44px;
-  margin-top: var(--gap);
-  padding: 9px 10px;
-  border-radius: 5px;
-  background: #f8ac19;
-  color: #562607;
-  font-size: 17px;
-  letter-spacing: .1em;
+.game-phone-theme #name::placeholder { color: var(--game-input-ink); opacity: 1; }
+.game-phone-theme #join-button {
+  width: 100%;
+  min-height: 36px;
+  height: 14.9cqw;
+  margin-top: 3.6cqw;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 3.8cqw;
+  background: var(--game-button);
+  color: var(--game-button-ink);
+  font-size: clamp(14px, 5.2cqw, 23px);
+  font-weight: 700;
+  letter-spacing: .06em;
   box-shadow: none;
   transform: none;
+  line-height: 1.3;
 }
-.game-phone-theme #wait-title { margin: 2vh 0 0; color: var(--cream); font-size: 16px; }
+.game-phone-theme #join-button:disabled { opacity: .72; cursor: wait; }
+.game-phone-theme :is(#name, #join-button):focus-visible { outline: 2px solid var(--game-accent); outline-offset: 3px; }
+.game-phone-theme .game-wait-copy {
+  position: absolute;
+  inset: 73% 0 0;
+  padding: 2cqw 6cqw max(12px, env(safe-area-inset-bottom));
+  background: var(--game-paper);
+  color: var(--game-ink);
+  text-align: center;
+}
+.game-phone-theme #wait-title { margin: 0; color: var(--game-ink); font-size: 16px; font-weight: 400; }
 .game-phone-theme #game-wait-name {
-  margin: 6px 7%;
-  color: var(--gold);
-  font-size: clamp(20px, 5.6vw, 27px);
+  display: block;
+  max-width: 100%;
+  margin: 3cqw 0;
+  color: var(--game-accent);
+  font-size: clamp(17px, 6cqw, 28px);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.game-phone-theme #wait-text { margin: 5px 5%; color: var(--cream); font-size: 14px; }
-.game-phone-theme .game-phone-message {
-  order: 1;
+.game-phone-theme #wait-text { margin: 0; color: var(--game-ink); font-size: clamp(12px, 3.6cqw, 14px); line-height: 1.5; }
+.game-phone-theme #claim-details { position: absolute; inset: 0; }
+.game-phone-theme #claim-details code {
+  position: absolute;
+  inset: 80.4% 14% auto;
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  height: 6.3%;
+  padding: 0 3px;
+  border-radius: 3cqw;
+  background: #fff9ec;
+  color: var(--game-input-ink);
+  font: 700 clamp(13px, 4.4cqw, 21px)/1.2 Consolas, monospace;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.game-phone-theme #claim-details .claim-actions {
+  position: absolute;
+  inset: 88.3% 10% auto;
+  display: flex;
+  justify-content: center;
+  gap: 4cqw;
   margin: 0;
-  padding: 4px 5% 8px;
-  color: var(--cream);
+  background: var(--game-paper);
+}
+.game-phone-theme #claim-details button {
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--game-ink);
+  font-size: 14px;
+  text-decoration: underline;
+}
+.game-phone-theme #claim-details [data-claim-feedback] {
+  position: absolute;
+  inset: 94% 5% auto;
+  margin: 0;
+  color: var(--game-ink);
+  font-size: 13px;
+}
+.game-phone-theme .game-phone-message {
+  flex: none;
+  margin: 0;
+  padding: 4px 6%;
+  color: var(--game-ink);
+  background: var(--game-paper);
   font-size: 14px;
   text-align: center;
 }
 .game-phone-theme .game-phone-message:empty { display: none; }
-
-.game-phone-theme #result-card { background: var(--thanks) center / contain no-repeat; }
-.game-phone-theme #claim-card::before {
-  background-image: linear-gradient(transparent 90%, var(--paper)), var(--winner);
-  background-size: 100% 100%, contain;
-}
-.game-phone-theme #claim-card { padding-bottom: 1vh; }
-.game-phone-theme #claim-details { text-align: center; }
-.game-phone-theme #game-claim-instructions { margin: 6px 0 10px; font-size: 14px; }
-.game-phone-theme #claim-details code {
-  display: block;
-  width: min(87%, 320px);
-  margin: auto;
-  padding: 12px 2px;
-  background: #f3bbb0;
-  color: #571809;
-  border-radius: 6px;
-  font: 700 clamp(15px, 4.5vw, 20px)/1.3 monospace;
-  letter-spacing: 0;
-  user-select: all;
-}
-.game-phone-theme .claim-actions { margin: 0; }
-.game-phone-theme .claim-actions button {
-  min-height: 44px;
-  border: none;
-  background: none;
-  color: var(--cream);
-  text-decoration: underline;
-  font-size: 14px;
-}
-.game-phone-theme [data-claim-feedback] { margin: 0; min-height: 22px; color: var(--gold); font-size: 13px; }
-
-/* Keep the timer in flow so the form can never disappear behind it. */
 .game-phone-theme body.game-question-mode .game-phone-shell {
-  background: var(--watermark) center bottom / 100% auto no-repeat;
+  background: var(--game-paper);
+}
+.game-phone-theme .game-stickers { display: none; }
+.game-phone-theme body.game-question-mode .game-stickers {
+  display: block;
+  flex: none;
+  height: 12cqw;
+  margin: 1cqw 0 2cqw;
+  background: var(--game-question) center -188cqw / 100% auto no-repeat;
 }
 .game-phone-theme body.game-question-mode #question-card {
-  padding: 0 6%;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2cqw;
+  min-height: 0;
   margin: 0;
-  flex: 1 1 auto;
-  gap: var(--gap);
+  padding: 2cqw 6.5%;
+  background: none;
 }
 .game-phone-theme #question-card::before {
   content: "";
-  flex: 1 1 0;
-  max-height: min(39vw, 17vh);
-  min-height: 44px;
-  margin: 0 -6.8%;
-  background: var(--title) center / contain no-repeat;
+  display: block;
+  flex: none;
+  height: 14cqw;
+  margin: clamp(12px, 4dvh, 34px) -7.5% 0;
+  background: var(--game-question) center -19cqw / 100% auto no-repeat;
+  pointer-events: none;
+}
+.game-phone-theme #question-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.game-phone-theme #question-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 1vh, 10px);
+  width: 100%;
+  transform-origin: top center;
 }
 .game-phone-theme .game-question-meta { justify-content: center; }
-.game-phone-theme #question-number { padding: 0; border: none; background: none; color: var(--gold); font-size: 14px; }
+.game-phone-theme #question-number {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--game-ink);
+  font-size: 14px;
+}
+.game-phone-theme #song-name {
+  margin: 0;
+  padding: 0;
+  color: var(--game-ink);
+  font-size: 15px;
+  text-align: center;
+}
 .game-phone-theme #question-prompt {
   margin: 0;
-  color: var(--cream);
-  font-size: clamp(18px, 5.2vw, 24px);
+  color: var(--game-accent);
+  font-size: clamp(17px, 4.8cqw, 22px);
+  line-height: 1.4;
   font-weight: 600;
-  line-height: 1.35;
-  text-align: center;
+  text-align: left;
   text-wrap: balance;
 }
-.game-phone-theme .emoji-prompt-label { font-size: 18px; margin-bottom: var(--gap); }
-.game-phone-theme .emoji-prompt-glyphs { display: block; font-size: clamp(34px, 11vw, 52px); letter-spacing: .15em; }
-.game-phone-theme #song-name { margin: 0; padding: 0; color: var(--gold); text-align: center; font-size: 15px; }
-.game-phone-theme #question-prompt.lyric-prompt { font-size: clamp(16px, 4.6vw, 21px); }
-.game-phone-theme .lyric-line { white-space: normal; }
+.game-phone-theme[data-game="2"] #question-prompt { text-align: center; }
+.game-phone-theme #question-prompt.lyric-prompt { font-size: clamp(16px, 4.3cqw, 20px); line-height: 1.4; }
+.game-phone-theme .lyric-line { display: block; white-space: normal; }
+.game-phone-theme .lyric-line + .lyric-line { margin-top: .15em; }
+.game-phone-theme #question-prompt.emoji-prompt { text-align: center; }
+.game-phone-theme .emoji-prompt-label { display: block; margin-bottom: 10px; color: var(--game-ink); font-size: 18px; }
+.game-phone-theme .emoji-prompt-glyphs { display: block; font-size: clamp(34px, 11cqw, 52px); line-height: 1.3; letter-spacing: .15em; }
 .game-phone-theme #question-image {
-  flex: 1 1 0;
-  height: 0;
-  min-height: 72px;
-  max-height: 32vh;
+  display: block;
+  width: 100%;
+  max-height: min(36cqw, 25dvh);
   margin: 0;
   object-fit: contain;
+  border: 0;
 }
-.game-phone-theme #answer-form { margin-block: auto; padding-bottom: var(--gap); }
-.game-phone-theme #answer-options { margin: 0; gap: var(--gap); }
+.game-phone-theme #answer-form { margin: 0; padding: 0; }
+.game-phone-theme #answer-options { gap: clamp(5px, 1vh, 10px); margin: 0; }
 .game-phone-theme .game-answer-option > span {
-  min-height: clamp(44px, 6.7vh, 58px);
+  min-height: clamp(36px, 5.5dvh, 48px);
   gap: 10px;
-  padding: 6px 12px;
-  border: 1px solid #ffcf8899;
-  border-radius: 9px;
-  background: #860e12df;
-}
-.game-phone-theme .game-answer-option b {
-  width: 27px;
-  height: 27px;
-  background: var(--gold);
-  color: #641d0c;
-  font-weight: 700;
-}
-.game-phone-theme .game-answer-option em { color: var(--cream); font-size: 16px; }
-.game-phone-theme .game-answer-option input:checked + span {
-  background: #631015;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 2px #ffda7955;
-}
-.game-phone-theme .game-answer-option input:focus-visible + span { outline: 2px solid white; }
-.game-phone-theme #answer-options.image-options span {
-  aspect-ratio: auto;
-  height: min(40vw, 19vh, 174px);
-  padding: 6px;
-}
-.game-phone-theme #answer-text-field { margin: 0; }
-.game-phone-theme #answer-text-field label { color: var(--gold); }
-.game-phone-theme #answer-submitted { margin: var(--gap) 0 0; padding: 4px; min-height: 44px; }
-.game-phone-theme #phone-answer-reveal {
-  margin: auto 0;
-  padding: 16px;
-  background: #7e1013e6;
-  border: 1px solid var(--gold);
+  padding: 6px 10px;
+  border: 1px solid #ffe5a099;
   border-radius: 10px;
+  background: #a52d2d;
 }
-.game-phone-theme #phone-answer-reveal p { color: var(--gold); }
-.game-phone-theme #phone-answer-text { color: var(--cream); font-size: clamp(20px, 6vw, 28px); }
-.game-phone-theme #phone-answer-image { width: min(28vh, 170px); }
+.game-phone-theme[data-game="2"] .game-answer-option > span { border-color: #cec3a2; background: #fff9ec; }
+.game-phone-theme .game-answer-option b {
+  width: 28px;
+  height: 28px;
+  background: var(--game-accent);
+  color: var(--game-paper);
+}
+.game-phone-theme .game-answer-option em { color: var(--game-ink); font-size: 16px; line-height: 1.4; }
+.game-phone-theme .game-answer-option input:checked + span { border-color: var(--game-accent); box-shadow: 0 0 0 2px var(--game-accent); }
+.game-phone-theme .game-answer-option input:focus-visible + span { outline: 2px solid var(--game-accent); outline-offset: 2px; }
+.game-phone-theme #answer-options.image-options span { height: min(28cqw, 18dvh); padding: 5px; }
+.game-phone-theme .image-options .game-answer-option img { max-height: 100%; }
+.game-phone-theme #answer-text-field { margin: 0; }
+.game-phone-theme #answer-text-field label { color: var(--game-ink); }
+.game-phone-theme #answer-text { min-height: 44px; background: #fff9ec; color: var(--game-input-ink); font-size: 16px; }
+.game-phone-theme #answer-button {
+  min-height: 38px;
+  margin-top: 2cqw;
+  border: 0;
+  border-radius: 10px;
+  background: var(--game-button);
+  color: var(--game-button-ink);
+  font-size: 17px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.game-phone-theme #answer-submitted { min-height: 38px; margin: 2cqw 0 0; padding: 5px 0; color: var(--game-ink); line-height: 1.4; }
+.game-phone-theme #phone-answer-reveal {
+  margin: 0;
+  padding: 3cqw;
+  border: 1px solid var(--game-accent);
+  border-radius: 12px;
+  background: #a52d2d;
+}
+.game-phone-theme[data-game="2"] #phone-answer-reveal { background: #fff9ec; }
+.game-phone-theme #phone-answer-reveal p { color: var(--game-ink); }
+.game-phone-theme #phone-answer-text { color: var(--game-accent); font-size: clamp(20px, 6cqw, 29px); }
+.game-phone-theme #phone-answer-image { width: min(45cqw, 170px); }
 .game-phone-theme body.game-question-mode .game-phone-timer {
   position: static;
-  order: 2;
   flex: none;
+  width: 100%;
   margin: 0;
-  padding: 4px 6% 10px;
+  padding: 0 6.5%;
   background: transparent;
+  border: 0;
+  backdrop-filter: none;
 }
-.game-phone-theme .game-timer-track { height: 8px; }
-.game-phone-theme .game-timer-caption { margin-bottom: 5px; color: var(--cream); font-size: 13px; }
-.game-phone-theme .game-timer-caption strong { color: var(--gold); }
-
-@media (max-height: 720px) {
-  .game-phone-theme .game-phone-shell { --gap: 6px; }
-  .game-phone-theme .lyric-line { display: inline; }
-  .game-phone-theme .lyric-line + .lyric-line::before { content: " "; }
-  .game-phone-theme #question-prompt { font-size: 17px; }
-  .game-phone-theme #question-prompt.lyric-prompt { font-size: 16px; }
-}
-@media (max-height: 600px) {
-  .game-phone-theme #answer-options.image-options span { height: 16vh; }
-  .game-phone-theme .game-answer-option > span { gap: 6px; padding: 4px 8px; }
+.game-phone-theme .game-phone-timer .game-timer-caption { margin-bottom: 6px; color: var(--game-ink); font-size: 13px; }
+.game-phone-theme .game-phone-timer .game-timer-caption strong { color: var(--game-ink); }
+.game-phone-theme .game-phone-timer .game-timer-track { height: 8px; border-color: var(--game-accent); background: var(--game-paper); }
+.game-phone-theme .game-phone-timer .game-timer-fill { background: var(--game-accent); box-shadow: none; }
+.game-phone-theme body.game-question-mode .game-phone-message { padding-bottom: 0; }
+@media (max-width: 350px) {
+  .game-phone-theme #claim-details code { font-size: 4.1cqw; }
+  .game-phone-theme .game-answer-option > span { padding: 8px; gap: 7px; }
   .game-phone-theme .game-answer-option em { font-size: 15px; }
-}
-
-/* Photo questions have short captions. Use two columns on short screens. */
-@media (max-height: 680px) {
-  .game-phone-theme #question-image:not([hidden]) + #answer-form #answer-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .game-phone-theme #question-image:not([hidden]) + #answer-form .game-answer-option > span {
-    height: 100%;
-    padding: 5px;
-    gap: 4px;
-  }
-  .game-phone-theme #question-image:not([hidden]) + #answer-form em { font-size: 14px; }
 }

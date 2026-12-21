@@ -14,60 +14,75 @@
 <body class="game-phone-body">
   <main class="game-phone-shell">
     <section class="game-phone-card" id="identity-card">
-      <h2 id="identity-title">加入游戏</h2>
-      <form id="identity-form">
-        <div class="field"><label for="name">昵称</label><input id="name" required maxlength="24" autocomplete="off" placeholder="输入昵称"></div>
-        <button class="primary" id="join-button" type="submit" disabled>正在验证现场二维码……</button>
-      </form>
+      <div class="game-poster-canvas">
+        <h2 id="identity-title">加入游戏</h2>
+        <form id="identity-form">
+          <div class="field"><label for="name">昵称</label><input id="name" required maxlength="24" autocomplete="off" placeholder="输入昵称"></div>
+          <button class="primary" id="join-button" type="submit" disabled>正在验证现场二维码……</button>
+        </form>
+      </div>
     </section>
 
     <section class="game-phone-card game-wait-card" id="wait-card" hidden>
-      <h2 id="wait-title">加入成功</h2>
-      <strong id="game-wait-name" hidden></strong>
-      <p id="wait-text">请抬头看大屏，等待主持人开始第一题。</p>
+      <div class="game-poster-canvas">
+        <div class="game-wait-copy">
+          <h2 id="wait-title">加入成功</h2>
+          <strong id="game-wait-name" hidden></strong>
+          <p id="wait-text">请抬头看大屏，等待主持人开始第一题。</p>
+        </div>
+      </div>
     </section>
 
     <section class="game-phone-card" id="question-card" hidden>
-      <div class="game-question-meta"><span id="question-number">第 1 / 10 题</span></div>
-      <div id="song-name" class="game-song-name" hidden></div>
-      <h2 id="question-prompt"></h2>
-      <img id="question-image" class="game-question-image" alt="题目图片" hidden>
-      <form id="answer-form">
-        <div id="answer-options" class="game-answer-options"></div>
-        <div class="field" id="answer-text-field" hidden>
-          <label for="answer-text">你的答案</label>
-          <input id="answer-text" autocomplete="off" placeholder="请输入答案">
-          <small id="answer-hint"></small>
+      <div id="question-viewport">
+        <div id="question-content">
+          <div class="game-question-meta"><span id="question-number">第 1 / 10 题</span></div>
+          <div id="song-name" class="game-song-name" hidden></div>
+          <h2 id="question-prompt"></h2>
+          <img id="question-image" class="game-question-image" alt="题目图片" hidden>
+          <form id="answer-form">
+            <div id="answer-options" class="game-answer-options"></div>
+            <div class="field" id="answer-text-field" hidden>
+              <label for="answer-text">你的答案</label>
+              <input id="answer-text" autocomplete="off" placeholder="请输入答案">
+              <small id="answer-hint"></small>
+            </div>
+            <button class="primary" id="answer-button" type="submit">提交答案</button>
+            <p id="answer-submitted" role="status" hidden>提交成功，请等待下一题开始</p>
+          </form>
+          <div class="game-phone-answer" id="phone-answer-reveal" hidden>
+            <p>正确答案</p>
+            <strong id="phone-answer-text"></strong>
+            <img id="phone-answer-image" alt="正确的校徽图片" hidden>
+          </div>
         </div>
-        <button class="primary" id="answer-button" type="submit">提交答案</button>
-        <p id="answer-submitted" role="status" hidden>提交成功，请等待下一题开始</p>
-      </form>
-      <div class="game-phone-answer" id="phone-answer-reveal" hidden>
-        <p>正确答案</p>
-        <strong id="phone-answer-text"></strong>
-        <img id="phone-answer-image" alt="正确的校徽图片" hidden>
       </div>
     </section>
     <div class="game-phone-timer" id="phone-timer" hidden>
       <div class="game-timer-caption"><span id="phone-timer-label">答题剩余</span><strong id="countdown"></strong></div>
       <div class="game-timer-track" role="progressbar" aria-label="剩余时间" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div class="game-timer-fill" id="phone-timer-fill"></div></div>
     </div>
+    <div class="game-stickers" aria-hidden="true"></div>
 
     <section class="claim-card game-claim-card" id="claim-card" hidden>
-      <h2 id="game-claim-title">恭喜您获胜！</h2>
-      <div id="claim-details">
-        <p id="game-claim-instructions">以下是您的获奖凭证</p>
-        <code data-claim-code></code>
-        <div class="claim-actions">
-          <button type="button" data-copy-claim>复制令牌</button>
-          <button type="button" data-save-claim>下载保存</button>
+      <div class="game-poster-canvas">
+        <h2 id="game-claim-title">恭喜您获胜！</h2>
+        <div id="claim-details">
+          <p id="game-claim-instructions">以下是您的获奖凭证</p>
+          <code data-claim-code></code>
+          <div class="claim-actions">
+            <button type="button" data-copy-claim>复制令牌</button>
+            <button type="button" data-save-claim>下载保存</button>
+          </div>
+          <p data-claim-feedback role="status"></p>
         </div>
-        <p data-claim-feedback role="status"></p>
       </div>
     </section>
 
     <section class="game-phone-card game-wait-card" id="result-card" hidden>
-      <h2>感谢您的参与，本轮游戏已结束</h2>
+      <div class="game-poster-canvas">
+        <h2>感谢您的参与，本轮游戏已结束</h2>
+      </div>
     </section>
     <div class="message-box game-phone-message" id="message-box" role="status"></div>
   </main>
@@ -107,17 +122,39 @@
     const claimElement = document.querySelector('#claim-card');
     const receiptCard = claimCard(claimElement);
     const waitName = document.querySelector('#game-wait-name');
+    const questionViewport = document.querySelector('#question-viewport');
+    const questionContent = document.querySelector('#question-content');
+    let fitFrame;
+
+    function fitQuestion() {
+      cancelAnimationFrame(fitFrame);
+      fitFrame = requestAnimationFrame(() => {
+        if (questionCard.hidden || !questionViewport.clientHeight) return;
+        const contentHeight = questionContent.scrollHeight;
+        const availableHeight = questionViewport.clientHeight;
+        const scale = Math.min(1, availableHeight / Math.max(1, contentHeight));
+        questionContent.style.transform = `scale(${scale})`;
+        questionContent.style.top = `${Math.max(0, (availableHeight - contentHeight * scale) / 2)}px`;
+      });
+    }
+
+    const questionResize = new ResizeObserver(fitQuestion);
+    questionResize.observe(questionViewport);
+    questionResize.observe(questionContent);
+    questionContent.addEventListener('load', fitQuestion, true);
+    document.fonts.ready.then(fitQuestion);
 
     document.querySelector('#identity-title').textContent = isLyricGame ? '加入歌词接龙' : '加入趣味问答';
     document.querySelector('#game-claim-title').textContent = isLyricGame
       ? '恭喜您获胜！奖品：蕉下帆布包' : '恭喜您获胜！奖品：500ml哈尔斯保温杯';
-    const artPrefix = isLyricGame ? 'pony' : 'lion';
-    const artStates = ['title', 'watermark', 'winner', 'thanks'];
+    const artPrefix = isLyricGame ? 'lyric' : 'quiz';
+    const artStates = isLyricGame ? ['entry', 'question', 'winner', 'thanks']
+      : ['entry', 'wait', 'question', 'winner', 'thanks'];
     for (const name of artStates) {
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'image';
-      link.href = `/assets/${artPrefix}-${name}.webp`;
+      link.href = `/assets/${artPrefix}-mobile-${name}-v5.webp`;
       document.head.append(link);
     }
     document.querySelector('#name').value = playerNickname;

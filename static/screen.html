@@ -10,6 +10,7 @@
   <link rel="prefetch" as="image" href="/assets/game-round1-results-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round2-lobby-v4.webp">
   <link rel="prefetch" as="image" href="/assets/game-round2-results-v4.webp">
+  <link rel="prefetch" as="image" href="/assets/game-question-footer-clean-v1.webp">
   <link rel="stylesheet" href="/styles.css">
   <script src="/qrcode.js" defer></script>
   <script src="/common.js" defer></script>
@@ -378,7 +379,12 @@
         element.textContent = question.prompt;
         return;
       }
-      element.replaceChildren(...question.prompt.trim().split(/\s+/).map((line) => {
+      const phrases = question.prompt.trim().split(/\s+/);
+      const pairPhrases = ['浙江大学校歌', '刘德华《恭喜发财》', '范玮琪《最初的梦想》'].includes(question.song);
+      const lines = pairPhrases
+        ? Array.from({ length: Math.ceil(phrases.length / 2) }, (_, index) => phrases.slice(index * 2, index * 2 + 2).join(' '))
+        : phrases;
+      element.replaceChildren(...lines.map((line) => {
         const span = document.createElement('span');
         span.className = 'lyric-line';
         span.textContent = line;
