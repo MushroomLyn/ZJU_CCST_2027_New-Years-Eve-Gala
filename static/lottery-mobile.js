@@ -6,6 +6,8 @@ function setupLotteryMobile(form) {
   const thanks = document.querySelector('#lottery-thanks');
   const award = document.querySelector('#claim-card');
   const prizeName = document.querySelector('#lottery-prize-name');
+  const sendAgain = document.querySelector('#lottery-send-again');
+  const backToPrize = document.querySelector('#lottery-back-to-prize');
   const receiptCard = claimCard(award);
   let participation = null;
   try {
@@ -18,6 +20,7 @@ function setupLotteryMobile(form) {
   let view = 'home';
   let requestedIdentity;
   let prefetched = false;
+  let composing = false;
 
   function participantFor(value) {
     const runId = value.round_one_run_id;
@@ -41,6 +44,8 @@ function setupLotteryMobile(form) {
   }
 
   function setView(nextView) {
+    if (sendAgain) sendAgain.hidden = true;
+    if (backToPrize) backToPrize.hidden = true;
     if (view !== nextView) window.scrollTo(0, 0);
     view = nextView;
     const canSend = view === 'home' || view === 'sent';
@@ -108,7 +113,6 @@ function setupLotteryMobile(form) {
     prefetchResults();
     const matchingResult = matchesResult(participant);
     if (matchingResult && result.status === 'won') {
-      setView('won');
       if (displayedReceipt !== result) {
         displayedReceipt = result;
         award.dataset.prize = result.prize_id || 'general';
@@ -116,7 +120,16 @@ function setupLotteryMobile(form) {
         const saved = saveClaim('round1', result.runId, result.claim_token, result.name, result.participantId);
         receiptCard.show(saved);
       }
-      award.hidden = false;
+      const canSend = value.mode === 'lottery' && value.active_round === 1 && value.collecting && !value.rounds['1'].draw_complete;
+      if (composing && canSend) {
+        setView('sent');
+        if (backToPrize) backToPrize.hidden = false;
+      } else {
+        composing = false;
+        setView('won');
+        award.hidden = false;
+        if (sendAgain) sendAgain.hidden = !canSend;
+      }
       return;
     }
     if (matchingResult && result.status === 'closed') {
@@ -142,6 +155,16 @@ function setupLotteryMobile(form) {
       setView(collecting ? 'sent' : 'drawing');
     }
   }
+
+  sendAgain?.addEventListener('click', () => {
+    composing = true;
+    update(latest);
+    form.dispatchEvent(new Event('lottery:compose'));
+  });
+  backToPrize?.addEventListener('click', () => {
+    composing = false;
+    update(latest);
+  });
 
   return {
     update,

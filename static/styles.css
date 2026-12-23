@@ -96,7 +96,7 @@ body.screen-loading::before { display: none; }
 .blessing-mode .round-one-qr-wrap { width: 100%; height: auto; aspect-ratio: 1; margin: 0; background: #ba0e14; }
 .blessing-mode .round-one-qr-status { padding: 0; border: 0; font-size: 1cqw; }
 .blessing-mode .round-one-feed { left: 39%; width: 56%; top: 15.5%; bottom: 9%; }
-.blessing-mode .round-one-event { flex: 0 0 calc(100% / 14); align-items: center; margin: 0; }
+.blessing-mode .round-one-event { flex: 0 0 calc(100% / var(--message-count, 14)); align-items: center; margin: 0; }
 .blessing-mode .round-one-event strong { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 
 .round-one-winner-panel { position: absolute; inset: 21.7% 0 auto; }
@@ -496,6 +496,28 @@ button { cursor: pointer; }
   text-decoration: underline;
 }
 .lottery-award [data-claim-feedback] { position: absolute; inset: 94.2% 5% auto; margin: 0; color: #315144; font-size: 13px; }
+.lottery-mobile #lottery-send-again {
+  position: absolute;
+  inset: 24.2% 14% auto;
+  height: 4.8%;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: #315144;
+  color: #fff9e9;
+  font: 600 clamp(11px, 3.7cqw, 16px)/1.2 DengXian, "等线", sans-serif;
+}
+.lottery-mobile #lottery-back-to-prize {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: #315144;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+}
 .lottery-mobile .lottery-award [data-claim-code] { font-size: clamp(11px, 4.2cqw, 20px); }
 .lottery-mobile .lottery-save-actions { min-height: 30px; font-size: clamp(11px, 3.5cqw, 16px); }
 .lottery-mobile .lottery-save-actions button { min-height: clamp(30px, 10cqw, 44px); }

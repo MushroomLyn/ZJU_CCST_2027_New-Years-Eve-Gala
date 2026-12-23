@@ -31,9 +31,14 @@ MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_QUESTION_SECONDS = 15
+LOTTERY_PROFILE = os.environ.get("LOTTERY_PROFILE", "live")
+LOTTERY_PROFILES = {"live": (15, 15, 20), "mobile-test": (1, 1, 1)}
+if LOTTERY_PROFILE not in LOTTERY_PROFILES:
+    raise ValueError("LOTTERY_PROFILE must be live or mobile-test")
+LOTTERY_PRIZE_COUNTS = LOTTERY_PROFILES[LOTTERY_PROFILE]
 LOTTERY_BATCH_PRIZES = (
-    ("toothbrush",) * 15 + ("dryer",) * 15,
-    ("speaker",) * 20,
+    ("toothbrush",) * LOTTERY_PRIZE_COUNTS[0] + ("dryer",) * LOTTERY_PRIZE_COUNTS[1],
+    ("speaker",) * LOTTERY_PRIZE_COUNTS[2],
 )
 LOTTERY_BATCH_SIZES = tuple(len(batch) for batch in LOTTERY_BATCH_PRIZES)
 LOTTERY_PRIZES = {
@@ -140,7 +145,7 @@ def initial_state():
         "active_game": 1,
         "collecting": True,
         "rounds": {
-            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0, "draw_complete": False},
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "replay_blessings": False, "message_limit": MAX_VISIBLE_MESSAGES, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0, "draw_complete": False},
             "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
             "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
         },
@@ -165,6 +170,8 @@ state.setdefault("gift_receipts", [])
 state.setdefault("claims", {})
 state.setdefault("round_one_run_id", uuid.uuid4().hex)
 state.setdefault("_game_journal_seq", 0)
+state["rounds"]["1"].setdefault("replay_blessings", False)
+state["rounds"]["1"].setdefault("message_limit", MAX_VISIBLE_MESSAGES)
 state["rounds"]["3"].update({"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1})
 state_lock = threading.RLock()
 journal_failed = False
@@ -173,6 +180,10 @@ listeners_lock = threading.Lock()
 emit_condition = threading.Condition()
 emit_deadline = None
 roster_lookup = {(item.get("name"), item.get("student_id")) for item in roster}
+
+
+def visible_message_limit(round_number):
+    return state["rounds"]["1"].get("message_limit", MAX_VISIBLE_MESSAGES) if round_number == 1 else MAX_VISIBLE_MESSAGES
 
 
 def replay_game_journal():
@@ -196,7 +207,7 @@ def replay_game_journal():
                         claim = event["claim"]
                         state["claims"][claim["token"]] = claim
                         state["messages"].append(event["message"])
-                        state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+                        state["messages"] = state["messages"][-visible_message_limit(1):]
                         state["last_event"] = f"{claim['name']} 送来了新年祝福"
                     continue
                 game = state["games"].get(str(event["game"]))
@@ -348,6 +359,7 @@ def public_state():
         result["gift_receipt_count"] = len(state["gift_receipts"])
         result["gift_pool_count"] = len(gifts)
         result["roster_count"] = len(roster)
+        result["rounds"]["1"]["prize_profile"] = LOTTERY_PROFILE
         game_number = str(result.get("active_game", 1))
         game = state["games"][game_number]
         public_game = {
@@ -881,7 +893,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 message["student_id"] = student_id
             state["messages"].append(message)
-            state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+            state["messages"] = state["messages"][-visible_message_limit(current_round):]
             state["last_event"] = f"{name} 送来了新年{state['rounds'][str(current_round)]['title']}"
             if current_round != 1:
                 persist()
@@ -1209,7 +1221,43 @@ class Handler(BaseHTTPRequestHandler):
                     persist()
             self.send_json({"ok": True, "claim": claim_info(claim)})
 
+    def reopen_lottery_blessings(self, body):
+        with state_lock:
+            first = state["rounds"]["1"]
+            winners = [item for item in state["winners"] if item["round"] == 1
+                       and item["run_id"] == state["round_one_run_id"]]
+            if (body.get("round") != 1 or body.get("run_id") != state["round_one_run_id"]
+                    or body.get("batch") != first["batches_drawn"]
+                    or state["mode"] != "lottery" or state["active_round"] != 1
+                    or not winners or any(item.get("batch", 1) != 1 for item in winners)):
+                self.send_json({"error": "请在本场第一批开奖后、第二批开奖前返回祝福大屏"}, HTTPStatus.CONFLICT)
+                return
+            previous_round, previous_messages = first.copy(), state["messages"]
+            previous_collecting, previous_event = state["collecting"], state["last_event"]
+            state["collecting"] = True
+            first["show_results"] = False
+            first["replay_blessings"] = False
+            first["message_limit"] = 12
+            first["batches_drawn"] = 1
+            first["draw_complete"] = False
+            state["messages"] = [item for item in state["messages"] if item["round"] == 1][-12:]
+            state["last_event"] = "第二批祝福收集已开放，沿用本场奖池并排除第一批中奖者"
+            try:
+                persist()
+            except OSError:
+                first.clear()
+                first.update(previous_round)
+                state["messages"] = previous_messages
+                state["collecting"], state["last_event"] = previous_collecting, previous_event
+                self.send_json({"error": "暂时无法保存收集状态，请重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+        emit()
+        self.send_json({"ok": True, "state": public_state()})
+
     def change_round(self, body):
+        if body.get("action") in ("reopen", "replay"):
+            self.reopen_lottery_blessings(body)
+            return
         new_round = round_number(body.get("round"))
         action = body.get("action", "start")
         if not new_round or action not in ("start", "pause", "resume"):
@@ -1223,6 +1271,7 @@ class Handler(BaseHTTPRequestHandler):
             state["collecting"] = action != "pause"
             if new_round == 1:
                 state["rounds"]["1"]["show_results"] = False
+                state["rounds"]["1"]["replay_blessings"] = False
             if action == "start":
                 if not same_open_first_round:
                     state["messages"] = []
@@ -1232,6 +1281,7 @@ class Handler(BaseHTTPRequestHandler):
                     state["rounds"]["1"]["drawn"] = 0
                     state["rounds"]["1"]["batches_drawn"] = 0
                     state["rounds"]["1"]["draw_complete"] = False
+                    state["rounds"]["1"]["message_limit"] = MAX_VISIBLE_MESSAGES
                     round_one_checkins.clear()
                 if new_round == 3:
                     state["gift_receipts"] = []
@@ -1249,7 +1299,7 @@ class Handler(BaseHTTPRequestHandler):
         round_state = state["rounds"]["1"]
         batch = round_state["batches_drawn"] + 1
         if batch > len(LOTTERY_BATCH_SIZES):
-            self.send_json({"error": "两批抽奖均已完成，共 50 个名额"}, HTTPStatus.CONFLICT)
+            self.send_json({"error": f"两批抽奖均已完成，共 {sum(LOTTERY_BATCH_SIZES)} 个名额"}, HTTPStatus.CONFLICT)
             return
         if body.get("run_id") != state["round_one_run_id"] or body.get("batch") != batch:
             self.send_json({"error": "抽奖场次或批次已更新，请刷新后台后重试"}, HTTPStatus.CONFLICT)
@@ -1279,11 +1329,12 @@ class Handler(BaseHTTPRequestHandler):
             winner["prize_id"] = prize_id
         state["winners"].extend(records)
         round_state["drawn"] += count
-        # If the first pool has fewer than 30 people, award everyone in batch 1
+        # If the first pool has fewer people than its quota, award everyone in batch 1
         # and mark the draw complete so nobody can appear in a phantom second batch.
         round_state["draw_complete"] = batch >= len(LOTTERY_BATCH_SIZES) or (batch == 1 and len(eligible) <= count)
         round_state["batches_drawn"] = len(LOTTERY_BATCH_SIZES) if round_state["draw_complete"] else batch
         round_state["show_results"] = True
+        round_state["replay_blessings"] = False
         state["collecting"] = False
         state["last_event"] = f"三等奖第 {batch} 批已抽出 {count} 位中奖观众"
         try:
