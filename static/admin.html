@@ -21,7 +21,7 @@
             </div>
             <div class="controls">
               <button class="control" id="draw" disabled>暂停并抽取第 1 批（30 人）</button>
-              <button class="control" id="replay-blessings" disabled>返回祝福滚动大屏（停止收集）</button>
+              <button class="control" id="replay-blessings" disabled>返回祝福页面，继续收集</button>
               <button class="control danger" id="reset">重置现场状态</button>
             </div>
             <div class="controls">
@@ -100,7 +100,7 @@
         || value.game.question_index + 1 >= value.game.question_count;
       document.querySelector('#current-round').textContent = gameMode ? `游戏 ${value.active_game} · ${value.game.title}` : `${value.active_round} · ${round.prize} · ${round.title}`;
       document.querySelector('#current-status').textContent = gameMode ? value.game.phase
-        : round.replay_blessings ? '祝福循环播放（已停止收集）' : (value.collecting ? '收集中' : '已暂停');
+        : (value.collecting ? (round.message_limit === 12 ? '第二批祝福收集中' : '收集中') : '已暂停');
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
       const scope = gameMode
         ? (value.game.join_open ? `game${value.active_game}` : null)
@@ -110,10 +110,12 @@
       const firstRound = value.rounds['1'];
       const completed = firstRound.batches_drawn || 0;
       drawButton.textContent = completed >= 2 ? `抽奖已完成（${firstRound.drawn} 人）`
-        : `${completed ? '' : '暂停并'}抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
+        : `${value.collecting ? '暂停并' : ''}抽取第 ${completed + 1} 批（${firstRound.batch_sizes[completed]} 人）`;
       drawButton.disabled = drawPending || gameMode || completed >= 2;
+      const hasSecondBatch = value.winners.some((item) => item.round === 1
+        && item.run_id === value.round_one_run_id && item.batch === 2);
       replayBlessingsButton.disabled = drawPending || gameMode || value.active_round !== 1
-        || !firstRound.drawn || !firstRound.show_results;
+        || !firstRound.drawn || value.collecting || hasSecondBatch;
       lotteryRoundButton.classList.toggle('active', !gameMode && value.active_round === 1);
     }
 
@@ -157,7 +159,7 @@
 
     lotteryRoundButton.onclick = () => action('/api/admin/round', { round: 1, action: 'start' });
     replayBlessingsButton.onclick = () => action('/api/admin/round', {
-      round: 1, action: 'replay', run_id: latest.round_one_run_id, batch: latest.rounds['1'].batches_drawn,
+      round: 1, action: 'reopen', run_id: latest.round_one_run_id, batch: latest.rounds['1'].batches_drawn,
     });
     document.querySelector('#draw').onclick = async () => {
       const button = document.querySelector('#draw');

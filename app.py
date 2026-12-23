@@ -140,7 +140,7 @@ def initial_state():
         "active_game": 1,
         "collecting": True,
         "rounds": {
-            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "replay_blessings": False, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0, "draw_complete": False},
+            "1": {"title": "新年祝福", "prize": "三等奖", "max_winners": sum(LOTTERY_BATCH_SIZES), "drawn": 0, "show_results": False, "replay_blessings": False, "message_limit": MAX_VISIBLE_MESSAGES, "batch_sizes": list(LOTTERY_BATCH_SIZES), "batches_drawn": 0, "draw_complete": False},
             "2": {"title": "新年愿望", "prize": "二等奖", "max_winners": 2, "drawn": 0},
             "3": {"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1, "drawn": 0},
         },
@@ -166,6 +166,7 @@ state.setdefault("claims", {})
 state.setdefault("round_one_run_id", uuid.uuid4().hex)
 state.setdefault("_game_journal_seq", 0)
 state["rounds"]["1"].setdefault("replay_blessings", False)
+state["rounds"]["1"].setdefault("message_limit", MAX_VISIBLE_MESSAGES)
 state["rounds"]["3"].update({"title": "神秘新年道具", "prize": "一等奖", "max_winners": 1})
 state_lock = threading.RLock()
 journal_failed = False
@@ -174,6 +175,10 @@ listeners_lock = threading.Lock()
 emit_condition = threading.Condition()
 emit_deadline = None
 roster_lookup = {(item.get("name"), item.get("student_id")) for item in roster}
+
+
+def visible_message_limit(round_number):
+    return state["rounds"]["1"].get("message_limit", MAX_VISIBLE_MESSAGES) if round_number == 1 else MAX_VISIBLE_MESSAGES
 
 
 def replay_game_journal():
@@ -197,7 +202,7 @@ def replay_game_journal():
                         claim = event["claim"]
                         state["claims"][claim["token"]] = claim
                         state["messages"].append(event["message"])
-                        state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+                        state["messages"] = state["messages"][-visible_message_limit(1):]
                         state["last_event"] = f"{claim['name']} 送来了新年祝福"
                     continue
                 game = state["games"].get(str(event["game"]))
@@ -692,9 +697,6 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/state":
             self.send_json(public_state())
             return
-        if parsed.path == "/api/screen/blessings":
-            self.send_blessing_replay(parse_qs(parsed.query).get("run_id", [""])[0])
-            return
         if parsed.path == "/api/events":
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -885,7 +887,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 message["student_id"] = student_id
             state["messages"].append(message)
-            state["messages"] = state["messages"][-MAX_VISIBLE_MESSAGES:]
+            state["messages"] = state["messages"][-visible_message_limit(current_round):]
             state["last_event"] = f"{name} 送来了新年{state['rounds'][str(current_round)]['title']}"
             if current_round != 1:
                 persist()
@@ -1213,54 +1215,42 @@ class Handler(BaseHTTPRequestHandler):
                     persist()
             self.send_json({"ok": True, "claim": claim_info(claim)})
 
-    def send_blessing_replay(self, run_id):
-        if not self.screen_authorized():
-            self.send_json({"error": "需要现场大屏凭证"}, HTTPStatus.UNAUTHORIZED)
-            return
-        with state_lock:
-            if (run_id != state["round_one_run_id"] or state["mode"] != "lottery"
-                    or state["active_round"] != 1 or state["collecting"]
-                    or not state["rounds"]["1"].get("replay_blessings")):
-                self.send_json({"error": "当前未开启本场祝福轮播"}, HTTPStatus.CONFLICT)
-                return
-            # The live feed keeps only 14 rows. Read the saved messages once for
-            # the display, without broadcasting the full archive to every phone.
-            messages = {}
-            try:
-                if GAME_JOURNAL_FILE.exists():
-                    with GAME_JOURNAL_FILE.open(encoding="utf-8") as journal:
-                        for line in journal:
-                            event = json.loads(line)
-                            if event.get("kind") == "blessing" and event.get("run_id") == run_id:
-                                item = event["message"]
-                                messages[item["id"]] = {key: item[key] for key in ("id", "round", "name", "text", "created_at")}
-            except (OSError, ValueError, KeyError):
-                self.send_json({"error": "暂时无法读取已收集的祝福，请稍后重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
-                return
-            for item in state["messages"]:
-                if item["round"] == 1:
-                    messages.setdefault(item["id"], {key: item[key] for key in ("id", "round", "name", "text", "created_at")})
-            self.send_json({"run_id": run_id, "messages": list(messages.values())})
-
-    def replay_lottery_blessings(self, body):
+    def reopen_lottery_blessings(self, body):
         with state_lock:
             first = state["rounds"]["1"]
+            winners = [item for item in state["winners"] if item["round"] == 1
+                       and item["run_id"] == state["round_one_run_id"]]
             if (body.get("round") != 1 or body.get("run_id") != state["round_one_run_id"]
                     or body.get("batch") != first["batches_drawn"]
-                    or state["mode"] != "lottery" or state["active_round"] != 1 or not first["drawn"]):
-                self.send_json({"error": "请在本场三等奖开奖后返回祝福大屏"}, HTTPStatus.CONFLICT)
+                    or state["mode"] != "lottery" or state["active_round"] != 1
+                    or not winners or any(item.get("batch", 1) != 1 for item in winners)):
+                self.send_json({"error": "请在本场第一批开奖后、第二批开奖前返回祝福大屏"}, HTTPStatus.CONFLICT)
                 return
-            state["collecting"] = False
+            previous_round, previous_messages = first.copy(), state["messages"]
+            previous_collecting, previous_event = state["collecting"], state["last_event"]
+            state["collecting"] = True
             first["show_results"] = False
-            first["replay_blessings"] = True
-            state["last_event"] = "循环展示已收集的祝福，观众发送已关闭"
-            persist()
+            first["replay_blessings"] = False
+            first["message_limit"] = 12
+            first["batches_drawn"] = 1
+            first["draw_complete"] = False
+            state["messages"] = [item for item in state["messages"] if item["round"] == 1][-12:]
+            state["last_event"] = "第二批祝福收集已开放，沿用本场奖池并排除第一批中奖者"
+            try:
+                persist()
+            except OSError:
+                first.clear()
+                first.update(previous_round)
+                state["messages"] = previous_messages
+                state["collecting"], state["last_event"] = previous_collecting, previous_event
+                self.send_json({"error": "暂时无法保存收集状态，请重试"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
         emit()
         self.send_json({"ok": True, "state": public_state()})
 
     def change_round(self, body):
-        if body.get("action") == "replay":
-            self.replay_lottery_blessings(body)
+        if body.get("action") in ("reopen", "replay"):
+            self.reopen_lottery_blessings(body)
             return
         new_round = round_number(body.get("round"))
         action = body.get("action", "start")
@@ -1285,6 +1275,7 @@ class Handler(BaseHTTPRequestHandler):
                     state["rounds"]["1"]["drawn"] = 0
                     state["rounds"]["1"]["batches_drawn"] = 0
                     state["rounds"]["1"]["draw_complete"] = False
+                    state["rounds"]["1"]["message_limit"] = MAX_VISIBLE_MESSAGES
                     round_one_checkins.clear()
                 if new_round == 3:
                     state["gift_receipts"] = []

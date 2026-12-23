@@ -355,38 +355,55 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         recovered = load_app(root / "app.py")
         assert recovered.state["rounds"]["1"]["batches_drawn"] == 1
         assert recovered.state["rounds"]["1"]["max_winners"] == 50
-        # Returning to the blessing screen must preserve both the frozen pool
-        # and batch 1, while allowing the host to replay all collected messages.
-        before_replay = json.loads(json.dumps(app.state))
-        status, stale_replay = request("/api/admin/round", {"round": 1, "action": "replay", "run_id": "stale"}, admin=True)
-        assert status == 409 and app.state == before_replay
-        replay = admin("/api/admin/round", {"round": 1, "action": "replay", "run_id": run_id, "batch": 1})["state"]
-        assert not replay["collecting"] and replay["rounds"]["1"]["replay_blessings"]
-        assert not replay["rounds"]["1"]["show_results"] and replay["rounds"]["1"]["batches_drawn"] == 1
-        assert replay["round_one_run_id"] == run_id and replay["winners"] == first_batch["state"]["winners"]
-        assert app.state["claims"] == before_replay["claims"] and len(replay["messages"]) == 14
-        status, blocked = request("/api/submit", {"nickname": "迟到观众", "text": "不能再发送", "checkin_token": saved_checkin})
-        assert status == 409 and app.state["claims"] == before_replay["claims"]
-        assert request("/api/presence/checkin", {"round": 1, "presence_token": app.make_presence_token("round1")})[0] == 409
-        archive_path = "/api/screen/blessings?run_id=" + run_id
-        assert request(archive_path)[0] == 401
-        assert request("/api/screen/blessings?run_id=stale", admin=True)[0] == 409
-        status, archive = request(archive_path, admin=True)
-        assert status == 200 and archive["run_id"] == run_id and len(archive["messages"]) == 55
-        assert len({message["id"] for message in archive["messages"]}) == 55
-        assert all(set(message) == {"id", "round", "name", "text", "created_at"} for message in archive["messages"])
-        assert not any(token in json.dumps(archive) for token in app.state["claims"])
-        restored = load_app(root / "app.py").public_state()
-        assert restored["rounds"]["1"]["replay_blessings"] and not restored["collecting"]
-        assert restored["winners"] == replay["winners"]
-        repeated = admin("/api/admin/round", {"round": 1, "action": "replay", "run_id": run_id, "batch": 1})["state"]
-        assert repeated["winners"] == replay["winners"] and repeated["round_one_run_id"] == run_id
-        second_batch = admin("/api/admin/draw", {"batch": 2, "run_id": run_id})
+        # Reopen the same pool for batch 2, starting with the previous 12 messages.
+        before_reopen = json.loads(json.dumps(app.state))
+        reopen_body = {"round": 1, "action": "reopen", "run_id": run_id, "batch": 1}
+        assert request("/api/admin/round", {**reopen_body, "run_id": "stale"}, admin=True)[0] == 409
+        assert request("/api/admin/round", {**reopen_body, "batch": 2}, admin=True)[0] == 409
+        assert app.state == before_reopen
+        with patch.object(app, "persist", side_effect=OSError("disk failure")):
+            assert request("/api/admin/round", reopen_body, admin=True)[0] == 503
+        assert app.state == before_reopen
+        reopened = admin("/api/admin/round", reopen_body)["state"]
+        assert reopened["collecting"] and not reopened["rounds"]["1"]["replay_blessings"]
+        assert not reopened["rounds"]["1"]["show_results"] and reopened["rounds"]["1"]["batches_drawn"] == 1
+        assert not reopened["rounds"]["1"]["draw_complete"] and reopened["rounds"]["1"]["message_limit"] == 12
+        assert reopened["round_one_run_id"] == run_id and reopened["winners"] == first_batch["state"]["winners"]
+        assert app.state["claims"] == before_reopen["claims"]
+        assert reopened["messages"] == before_reopen["messages"][-12:]
+        winner_claim = next(c for c in app.state["claims"].values() if c["won"])
+        waiting_claim = next(c for c in app.state["claims"].values() if not c["won"])
+        old_waiting = {c["participant_id"] for c in app.state["claims"].values() if not c["won"]}
+        for claim in [winner_claim, waiting_claim]:
+            status, resent = request("/api/submit", {"nickname": "继续祝福", "text": "第二批也祝大家新年快乐", "checkin_token": saved_checkin, "participation_token": claim["participation_token"]})
+            assert status == 200 and resent["participant_id"] == claim["participant_id"]
+            assert len(app.state["claims"]) == 55
+        assert app.state["claims"][winner_claim["token"]]["won"]
+        assert request("/api/lottery/result", {"participation_token": winner_claim["participation_token"]})[1]["status"] == "won"
+        newcomers = set()
+        for index in range(20):
+            status, result = request("/api/submit", {"nickname": "新增观众", "text": f"第二批新增祝福{index}", "checkin_token": checkin("round1")})
+            assert status == 200
+            newcomers.add(result["participant_id"])
+            assert len(app.state["messages"]) == 12
+        assert len(app.state["claims"]) == 75 and len(newcomers) == 20
+        recovered = load_app(root / "app.py")
+        assert recovered.state["messages"] == app.state["messages"]
+        assert recovered.state["claims"] == app.state["claims"]
+        assert recovered.state["rounds"]["1"]["message_limit"] == 12 and recovered.state["collecting"]
+        repeated = admin("/api/admin/round", {**reopen_body, "action": "replay"})["state"]
+        assert repeated["winners"] == reopened["winners"] and repeated["round_one_run_id"] == run_id
+        assert repeated["collecting"] and len(app.state["claims"]) == 75
+        # Select from both old non-winners and newcomers to prove the union pool.
+        with patch.object(app.random, "sample", lambda items, count: items[-10:] + items[:count - 10]):
+            second_batch = admin("/api/admin/draw", {"batch": 2, "run_id": run_id})
         assert len(second_batch["winners"]) == 20
-        assert second_batch["state"]["rounds"]["1"]["show_results"]
+        second_ids = {winner["participant_id"] for winner in second_batch["winners"]}
+        assert len(second_ids & old_waiting) == 10 and len(second_ids & newcomers) == 10
+        assert second_batch["state"]["rounds"]["1"]["show_results"] and not second_batch["state"]["collecting"]
         assert not second_batch["state"]["rounds"]["1"]["replay_blessings"]
-        assert request("/api/admin/round", {"round": 1, "action": "replay", "run_id": run_id, "batch": 1}, admin=True)[0] == 409
-        assert request(archive_path, admin=True)[0] == 409
+        assert request("/api/admin/round", reopen_body, admin=True)[0] == 409
+        assert request("/api/admin/round", {**reopen_body, "batch": 2}, admin=True)[0] == 409
         prizes = {claim["participant_id"]: claim["prize_id"] for claim in app.state["claims"].values() if claim["won"]}
         assert [prizes[w["participant_id"]] for w in first_batch["winners"]] == ["toothbrush"] * 15 + ["dryer"] * 15
         assert [prizes[w["participant_id"]] for w in second_batch["winners"]] == ["speaker"] * 20
@@ -402,6 +419,20 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"ADMIN_
         assert load_app(root / "app.py").state["rounds"]["1"]["batches_drawn"] == 2
         lottery("start")
         assert not app.state["winners"] and app.state["rounds"]["1"]["batches_drawn"] == 0
+
+        # A small first pool can still reopen for newcomers without re-awarding anyone.
+        for index in range(3):
+            assert request("/api/submit", {"nickname": "第一批小奖池", "text": "祝福", "checkin_token": checkin("round1")})[0] == 200
+        small_first = admin("/api/admin/draw", {})["state"]
+        assert small_first["rounds"]["1"]["draw_complete"] and small_first["rounds"]["1"]["batches_drawn"] == 2
+        small_reopened = admin("/api/admin/round", {"round": 1, "action": "reopen", "run_id": small_first["round_one_run_id"], "batch": 2})["state"]
+        assert small_reopened["collecting"] and small_reopened["rounds"]["1"]["batches_drawn"] == 1
+        assert not small_reopened["rounds"]["1"]["draw_complete"]
+        for index in range(2):
+            assert request("/api/submit", {"nickname": "后来扫码", "text": "新祝福", "checkin_token": checkin("round1")})[0] == 200
+        small_second = admin("/api/admin/draw", {})
+        assert len(small_second["winners"]) == 2 and all(w["name"] == "后来扫码" for w in small_second["winners"])
+        assert len({w["participant_id"] for w in small_second["state"]["winners"]}) == 5
     finally:
         server.shutdown()
         server.server_close()

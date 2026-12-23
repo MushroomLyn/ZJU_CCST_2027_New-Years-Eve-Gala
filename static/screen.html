@@ -163,7 +163,6 @@
     const displayToken = suppliedDisplayToken || localStorage.getItem('ny_screen_token') || '';
     if (suppliedDisplayToken) history.replaceState(null, '', location.pathname + location.search);
     let gameCountdownTimer;
-    let blessingReplay = null;
     let screenClockOffset = null;
     let clockSyncTimer;
     let clockSyncInFlight = false;
@@ -419,59 +418,17 @@
       });
     }
 
-    function stopBlessingReplay() {
-      if (!blessingReplay) return;
-      clearInterval(blessingReplay.timer);
-      clearTimeout(blessingReplay.retry);
-      blessingReplay.request?.abort();
-      blessingReplay = null;
-    }
-
-    function playCollectedBlessings(value, fallback) {
-      if (blessingReplay?.runId === value.round_one_run_id) return;
-      stopBlessingReplay();
-      const replay = { runId: value.round_one_run_id, cursor: 0, messages: [] };
-      blessingReplay = replay;
-      renderRoundOneFeed(fallback);
-      const tick = () => {
-        if (blessingReplay !== replay || !replay.messages.length) return;
-        const count = Math.min(14, replay.messages.length);
-        renderRoundOneFeed(Array.from({ length: count }, (_, index) => ({
-          ...replay.messages[(replay.cursor + index) % replay.messages.length],
-          id: `replay:${replay.runId}:${replay.cursor + index}`,
-        })));
-        replay.cursor++;
-      };
-      const load = async () => {
-        replay.request = new AbortController();
-        const timeout = setTimeout(() => replay.request.abort(), 10000);
-        try {
-          const response = await api(`/api/screen/blessings?run_id=${encodeURIComponent(replay.runId)}`, {
-            headers: { 'X-Screen-Token': displayToken }, signal: replay.request.signal,
-          });
-          if (blessingReplay !== replay || response.run_id !== replay.runId) return;
-          replay.messages = response.messages;
-          tick();
-          replay.timer = setInterval(tick, 2600);
-        } catch (_) {
-          if (blessingReplay === replay) replay.retry = setTimeout(load, 3500);
-        } finally {
-          clearTimeout(timeout);
-        }
-      };
-      load();
-    }
-
     function renderDesignedRound(value) {
       const roundNumber = value.active_round;
       const round = value.rounds[String(roundNumber)];
-      const roundMessages = value.messages.filter((item) => item.round === roundNumber).slice(-14);
+      const messageLimit = round.message_limit || 14;
+      roundOneFeed.style.setProperty('--message-count', messageLimit);
+      const roundMessages = value.messages.filter((item) => item.round === roundNumber).slice(-messageLimit);
       const roundWinners = value.winners.filter((item) => item.round === roundNumber
         && (roundNumber !== 1 || item.run_id === value.round_one_run_id));
       const winnerMode = !value.collecting && roundWinners.length > 0 && (roundNumber !== 1 || round.show_results);
-      const replayMode = roundNumber === 1 && round.replay_blessings && !value.collecting && !winnerMode;
       if (winnerMode) setScreenAudio('results', true);
-      else if (roundNumber === 1 && ((value.collecting && !round.draw_complete) || replayMode)) setScreenAudio('blessings-medley-v2', true);
+      else if (roundNumber === 1 && value.collecting && !round.draw_complete) setScreenAudio('blessings-medley-v2', true);
       else setScreenAudio(null);
       const wishRound = roundNumber === 2;
       const giftRound = roundNumber === 3;
@@ -489,17 +446,7 @@
       roundDesignedTopic.textContent = round.title;
       roundDesignedPrize.textContent = round.prize;
       roundOneQr.alt = giftRound ? '扫描二维码查收神秘新年道具' : (wishRound ? '扫描二维码许下新年愿望' : '扫描二维码送上新年祝福');
-      if (replayMode) {
-        roundOneQr.hidden = true;
-        roundOneQr.removeAttribute('src');
-        delete roundOneQr.dataset.target;
-        roundOneQrStatus.hidden = false;
-        roundOneQrStatus.textContent = '祝福收集已结束';
-        playCollectedBlessings(value, roundMessages);
-      } else {
-        stopBlessingReplay();
-        renderRoundOneFeed(roundMessages);
-      }
+      renderRoundOneFeed(roundMessages);
       const displayBatch = roundNumber === 1 ? Math.max(0, ...roundWinners.map((item) => item.batch || 1)) : 0;
       const displayWinners = roundNumber === 1 ? roundWinners.filter((item) => (item.batch || 1) === displayBatch) : roundWinners;
       document.querySelector('#round-winner-caption').textContent = roundNumber === 1
@@ -519,7 +466,6 @@
 
     function render(value) {
       const gameMode = value.mode === 'game';
-      if (gameMode || value.active_round !== 1 || !value.rounds['1'].replay_blessings) stopBlessingReplay();
       const scope = gameMode
         ? (value.game.phase === 'lobby' && value.game.join_open ? `game${value.active_game}` : null)
         : (value.collecting && !value.rounds[String(value.active_round)]?.draw_complete ? `round${value.active_round}` : null);

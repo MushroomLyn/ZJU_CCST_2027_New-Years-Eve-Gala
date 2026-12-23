@@ -24,6 +24,7 @@
           <div class="field" id="student-field"><label for="student-id">学号</label><input id="student-id" required maxlength="32" placeholder="请输入学号"></div>
           <div class="field" id="text-field"><label for="text" id="text-label">新年祝福</label><textarea id="text" required maxlength="80" placeholder="写下你的新年祝福"></textarea></div>
           <button class="primary" id="submit-button" type="submit" disabled>正在验证现场二维码……</button>
+          <button id="lottery-back-to-prize" type="button" hidden>返回我的中奖凭证</button>
         </form>
         <div class="message-box" id="message-box" role="status"></div>
         <section class="gift-result" id="gift-result" hidden>
@@ -37,6 +38,7 @@
         <section class="lottery-result lottery-award" id="claim-card" hidden>
           <h2>恭喜您获奖！</h2>
           <p id="lottery-prize-name"></p>
+          <button id="lottery-send-again" type="button" hidden>继续发送祝福</button>
           <div class="lottery-credential">
             <p class="lottery-voucher-label">以下是您的获奖凭证</p>
             <code data-claim-code aria-label="获奖凭证"></code>
@@ -94,6 +96,10 @@
     let checkedInRound = 0;
     let sending = false;
     const lotteryMobile = setupLotteryMobile(entryForm);
+    entryForm.addEventListener('lottery:compose', async () => {
+      if (!checkinToken) await establishCheckin();
+      if (state.value) updateForm(state.value);
+    });
 
     function updateJoinLayout(nicknameRound) {
       document.documentElement.classList.toggle('lottery-mobile', nicknameRound);
