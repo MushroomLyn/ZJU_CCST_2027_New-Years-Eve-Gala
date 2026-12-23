@@ -20,7 +20,7 @@
               <button class="control" id="lottery-round">切到三等奖抽奖</button>
             </div>
             <div class="controls">
-              <button class="control" id="draw" disabled>暂停并抽取第 1 批（30 人）</button>
+              <button class="control" id="draw" disabled>正在读取抽奖配置……</button>
               <button class="control" id="replay-blessings" disabled>返回祝福页面，继续收集</button>
               <button class="control danger" id="reset">重置现场状态</button>
             </div>
@@ -101,6 +101,9 @@
       document.querySelector('#current-round').textContent = gameMode ? `游戏 ${value.active_game} · ${value.game.title}` : `${value.active_round} · ${round.prize} · ${round.title}`;
       document.querySelector('#current-status').textContent = gameMode ? value.game.phase
         : (value.collecting ? (round.message_limit === 12 ? '第二批祝福收集中' : '收集中') : '已暂停');
+      if (!gameMode && round.prize_profile === 'mobile-test') {
+        document.querySelector('#current-status').textContent += ' · 手机测试配置（2+1 人）';
+      }
       document.querySelector('#qr-round').textContent = gameMode ? value.game.title : round.title;
       const scope = gameMode
         ? (value.game.join_open ? `game${value.active_game}` : null)

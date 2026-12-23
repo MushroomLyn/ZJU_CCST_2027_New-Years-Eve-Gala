@@ -47,6 +47,7 @@ python app.py
 | `ADMIN_TOKEN` | 后台口令；生产环境必须显式设置强口令 |
 | `SCREEN_TOKEN` | 可选，大屏获取动态二维码的专用凭证 |
 | `PRESENCE_SECRET` | 签发现场扫码凭证的密钥；未设置时使用 `ADMIN_TOKEN` |
+| `LOTTERY_PROFILE` | 默认 `live`：第一批牙刷 15 人、吹风机 15 人，第二批音箱 20 人；临时设为 `mobile-test`：第一批牙刷、吹风机各 1 人，第二批音箱 1 人。修改后需重启服务，恢复 `live` 或移除该变量即可恢复正式人数。 |
 
 生产服务的示例 unit 在 [`deploy/ny-lottery.service`](deploy/ny-lottery.service)。将真实凭证放在服务器的 `/etc/ny-lottery.env`，不要提交到仓库。部署代码时保留服务器上的 `data/`；其文件由运行中的服务管理。推送 GitHub 不会自动更新线上服务。
 

@@ -31,9 +31,14 @@ MAX_VISIBLE_MESSAGES = 14
 PRESENCE_BUCKET_SECONDS = 30
 CHECKIN_TTL_SECONDS = 600
 GAME_QUESTION_SECONDS = 15
+LOTTERY_PROFILE = os.environ.get("LOTTERY_PROFILE", "live")
+LOTTERY_PROFILES = {"live": (15, 15, 20), "mobile-test": (1, 1, 1)}
+if LOTTERY_PROFILE not in LOTTERY_PROFILES:
+    raise ValueError("LOTTERY_PROFILE must be live or mobile-test")
+LOTTERY_PRIZE_COUNTS = LOTTERY_PROFILES[LOTTERY_PROFILE]
 LOTTERY_BATCH_PRIZES = (
-    ("toothbrush",) * 15 + ("dryer",) * 15,
-    ("speaker",) * 20,
+    ("toothbrush",) * LOTTERY_PRIZE_COUNTS[0] + ("dryer",) * LOTTERY_PRIZE_COUNTS[1],
+    ("speaker",) * LOTTERY_PRIZE_COUNTS[2],
 )
 LOTTERY_BATCH_SIZES = tuple(len(batch) for batch in LOTTERY_BATCH_PRIZES)
 LOTTERY_PRIZES = {
@@ -354,6 +359,7 @@ def public_state():
         result["gift_receipt_count"] = len(state["gift_receipts"])
         result["gift_pool_count"] = len(gifts)
         result["roster_count"] = len(roster)
+        result["rounds"]["1"]["prize_profile"] = LOTTERY_PROFILE
         game_number = str(result.get("active_game", 1))
         game = state["games"][game_number]
         public_game = {
@@ -1293,7 +1299,7 @@ class Handler(BaseHTTPRequestHandler):
         round_state = state["rounds"]["1"]
         batch = round_state["batches_drawn"] + 1
         if batch > len(LOTTERY_BATCH_SIZES):
-            self.send_json({"error": "两批抽奖均已完成，共 50 个名额"}, HTTPStatus.CONFLICT)
+            self.send_json({"error": f"两批抽奖均已完成，共 {sum(LOTTERY_BATCH_SIZES)} 个名额"}, HTTPStatus.CONFLICT)
             return
         if body.get("run_id") != state["round_one_run_id"] or body.get("batch") != batch:
             self.send_json({"error": "抽奖场次或批次已更新，请刷新后台后重试"}, HTTPStatus.CONFLICT)
@@ -1323,7 +1329,7 @@ class Handler(BaseHTTPRequestHandler):
             winner["prize_id"] = prize_id
         state["winners"].extend(records)
         round_state["drawn"] += count
-        # If the first pool has fewer than 30 people, award everyone in batch 1
+        # If the first pool has fewer people than its quota, award everyone in batch 1
         # and mark the draw complete so nobody can appear in a phantom second batch.
         round_state["draw_complete"] = batch >= len(LOTTERY_BATCH_SIZES) or (batch == 1 and len(eligible) <= count)
         round_state["batches_drawn"] = len(LOTTERY_BATCH_SIZES) if round_state["draw_complete"] else batch
